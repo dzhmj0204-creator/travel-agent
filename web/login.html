@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f4ede0" />
+    <title>登录 · 行页</title>
+    <link rel="stylesheet" href="/static/login.css" />
+  </head>
+  <body>
+    <div class="login-grain" aria-hidden="true"></div>
+    <main class="login-shell">
+      <section class="login-card" aria-labelledby="login-title">
+        <div class="login-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" role="img">
+            <path d="M6 24c5-1 7-6 9-11 1.5-3.8 4-6 8-6 1 4-1 7-4 9-2.4 1.6-5 2.4-8 2.5" />
+            <circle cx="24" cy="8" r="2.2" />
+          </svg>
+        </div>
+        <p class="login-eyebrow">私人旅行手账</p>
+        <h1 id="login-title">行页</h1>
+        <p class="login-subtitle">登录后继续你的行程。</p>
+
+        <form id="login-form" class="login-form" method="post" action="/auth/login" novalidate>
+          <input id="next-field" type="hidden" name="next" value="/" />
+          <label class="login-field">
+            <span>用户名</span>
+            <input
+              id="username"
+              name="username"
+              type="text"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+            />
+          </label>
+          <label class="login-field">
+            <span>密码</span>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+            />
+          </label>
+          <p id="login-error" class="login-error" role="alert" aria-live="polite" hidden></p>
+          <button id="login-submit" type="submit">进入行程</button>
+        </form>
+
+        <p class="login-note">
+          本服务只监听本机。会话默认保留 7 天；忘记密码可运行
+          <code>scripts/setup_auth.ps1</code> 重置。
+        </p>
+      </section>
+    </main>
+    <script src="/static/login.js"></script>
+  </body>
+</html>

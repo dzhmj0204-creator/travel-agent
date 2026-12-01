@@ -192,6 +192,16 @@ a {
   background: rgba(191, 91, 59, 0.06);
 }
 
+.ghost-button-quiet {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.ghost-button-quiet:hover {
+  border-color: var(--line-strong);
+  background: rgba(73, 60, 44, 0.05);
+}
+
 .primary-button {
   padding: 12px 22px;
   border-radius: 999px;

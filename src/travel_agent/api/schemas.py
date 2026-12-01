@@ -45,3 +45,7 @@ class HealthResponse(BaseModel):
     database: str
     checkpoint: str
     llm_configured: bool
+    auth: str = "unknown"
+    tls: str = "unknown"
+    llm: str = "unknown"
+    llm_label: str = ""

@@ -70,6 +70,7 @@
     pendingKind: "initial",
     dialogTarget: null,
     highlightKey: null,
+    modelNote: "正在读取模型配置…",
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches
   };
 
@@ -94,6 +95,7 @@
     initSwiper();
     bindGlobalEvents();
     loadRecent();
+    loadHealth();
     handleRoute();
   }
 
@@ -196,6 +198,7 @@
       if (event.target === els.dialog) closeDialog();
     });
     document.getElementById("new-trip-button").addEventListener("click", newTrip);
+    document.getElementById("logout-button")?.addEventListener("click", logout);
     window.addEventListener("hashchange", handleRoute);
   }
 
@@ -243,6 +246,7 @@
     els.slides.innerHTML = slides.join("");
     updateTopbar();
     renderTimeline();
+    updateModelNote();
 
     if (state.swiper) {
       state.swiper.update();
@@ -300,7 +304,7 @@
                 <span class="compose-hint">信息不全也没关系，系统会先追问。</span>
                 <button id="compose-submit" class="primary-button" type="submit">生成行程</button>
               </div>
-              <p class="compose-hint">本地运行，模型为 Ollama qwen3:8b；完整规划通常需要 20–60 秒。</p>
+              <p id="model-note" class="compose-hint">正在读取模型配置…</p>
             </form>
             <div id="recent-section" class="recent">
               ${renderRecentList()}
@@ -309,6 +313,24 @@
         </div>
       </div>
     `);
+  }
+
+  async function loadHealth() {
+    try {
+      const health = await api("/health");
+      const label = (health?.llm_label || "").replace(":", " · ");
+      state.modelNote = label
+        ? `模型 ${label}；完整规划通常需要 20–60 秒。`
+        : "完整规划通常需要 20–60 秒。";
+    } catch {
+      state.modelNote = "模型状态暂不可用；仍可继续生成行程。";
+    }
+    updateModelNote();
+  }
+
+  function updateModelNote() {
+    const node = document.getElementById("model-note");
+    if (node) node.textContent = state.modelNote;
   }
 
   function renderRecentList() {
@@ -1186,6 +1208,10 @@
       payload = null;
     }
     if (!response.ok) {
+      if (response.status === 401) {
+        const next = `${window.location.pathname}${window.location.hash}`;
+        window.location.assign(`/login?next=${encodeURIComponent(next)}`);
+      }
       const detail = payload?.detail;
       const message = typeof detail === "string"
         ? detail
@@ -1195,6 +1221,18 @@
       throw error;
     }
     return payload;
+  }
+
+  async function logout() {
+    try {
+      await fetch("/auth/logout", {
+        method: "POST",
+        headers: { Accept: "application/json" }
+      });
+    } catch {
+      // 即使网络失败也回到登录页；服务端会话仍会按过期时间失效。
+    }
+    window.location.assign("/login");
   }
 
   function toast(message, isError = false) {

@@ -4,6 +4,10 @@
 
 > 浏览器输入 → 澄清 → 生成行程 → 按天修改 → MySQL 持久化 → 进程中断后从 Checkpoint 恢复
 
+W4 在此基础上补齐本地安全边界：
+
+> 登录鉴权 → HTTPS 会话 → 云端/本地模型切换 → 行程数据仍落 MySQL
+
 ## 当前能力
 
 - `LangGraph` 管理需求解析、工具查询、行程生成、校验重试、意图路由、影响范围与局部重规划。
@@ -14,6 +18,9 @@
 - 官方 `langgraph-checkpoint-sqlite` 保存每个 run 的图检查点；重启后可将中断 run 恢复。
 - Swiper 14.5.0 纵向整屏手账界面：首页、进度、澄清、每日页、预算与版本记录。
 - 每日页支持“改这一天”和快捷指令；局部重规划保留未受影响天，版本递增并高亮变化页。
+- 单用户登录：scrypt 密码哈希、签名会话 Cookie、登录失败限流、退出登录。
+- 本地 HTTPS：自签证书、Secure Cookie、HSTS 与 CSP 等安全响应头。
+- 云端模型：OpenAI 兼容协议，内置 OpenAI / DeepSeek / Moonshot / 通义（DashScope）预设。
 
 ## 架构
 
@@ -69,6 +76,41 @@ uv sync --python 3.12 --extra dev
 Copy-Item .env.example .env   # 已有 .env 时不要覆盖
 ```
 
+### 登录与会话
+
+生成随机密码（只显示一次）并写入 scrypt 哈希与会话签名密钥：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_auth.ps1
+```
+
+也可以指定自己的密码并立即重置：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_auth.ps1 -Password "your-strong-password"
+```
+
+默认用户名为 `traveler`。`.env` 只保存哈希，不保存明文密码；请记录首次输出的随机密码。
+
+### 本地 HTTPS
+
+生成绑定 `localhost / 127.0.0.1 / ::1` 的自签证书，写入 `D:\Codex\travel-agent\certs`：
+
+```powershell
+uv run python scripts/generate_cert.py
+```
+
+然后在 `.env` 中确认：
+
+```dotenv
+HTTPS_ENABLED=true
+HTTPS_PORT=8443
+```
+
+浏览器首次打开会提示证书不受信任；这是本机自签证书的预期行为，选择继续访问即可。若暂不启用 HTTPS，把 `HTTPS_ENABLED` 改为 `false`。
+
+### MySQL
+
 首次启动本地 MySQL（会初始化数据目录、生成随机的 root 与应用密码、写入 `.env`、执行 Alembic）：
 
 ```powershell
@@ -97,21 +139,53 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\db_upgrade.ps1
 ## 运行服务
 
 ```powershell
+uv run python scripts/run_server.py
+```
+
+启动器会读取 `.env`：`HTTPS_ENABLED=true` 时使用 `8443` 与自签证书，否则退回 HTTP `8010`。也可以直接指定参数：
+
+```powershell
 uv run uvicorn travel_agent.api.app:app --host 127.0.0.1 --port 8010
 ```
 
 打开：
 
-- 网页：<http://127.0.0.1:8010/>
-- OpenAPI：<http://127.0.0.1:8010/docs>
-- 健康检查：<http://127.0.0.1:8010/health>（不调用模型）
+- 网页：<https://127.0.0.1:8443/>（HTTP 模式为 <http://127.0.0.1:8010/>）
+- 登录：<https://127.0.0.1:8443/login>
+- OpenAPI：<https://127.0.0.1:8443/docs>（需登录）
+- 健康检查：<https://127.0.0.1:8443/health>（公开、不调用模型）
 
 如果 `.env` 中没有 `DATABASE_URL`，应用会退回进程内存储，便于离线测试；重启会丢数据是预期行为。
+
+## 云端模型
+
+内置预设：`openai`、`deepseek`、`moonshot`、`dashscope`/`qwen`，以及自定义 `openai_compatible`（必须提供 `LLM_BASE_URL`）。配置脚本会安全提示输入 Key，不把 Key 打印到终端：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\configure_llm.ps1 -Provider deepseek -Model deepseek-chat
+```
+
+切换回本机 Ollama：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\configure_llm.ps1 -Provider ollama -Model qwen3:8b -BaseUrl http://127.0.0.1:11434
+```
+
+连通性检查（会真实调用一次模型，只返回 `{"ok": true}`）：
+
+```powershell
+uv run python scripts/check_llm.py
+```
+
+云端请求走 `/chat/completions`，默认开启 `response_format={"type":"json_object"}`；若某个兼容服务不支持，设置 `LLM_JSON_MODE=false`。密钥只存在 `.env`，不会进入前端或健康检查。
 
 ## HTTP API
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
+| `GET` | `/login` | 登录页 |
+| `POST` | `/auth/login` | 校验密码并写入签名会话 Cookie |
+| `POST` | `/auth/logout` | 清除会话 |
 | `POST` | `/trips` | 创建行程并异步启动，返回 `202 {trip_id, run_id, status}` |
 | `POST` | `/trips/{id}/messages` | 继续对话或修改行程；已有运行中任务返回 `409` |
 | `POST` | `/trips/{id}/resume` | 恢复最近中断/失败的运行 |
@@ -119,6 +193,8 @@ uv run uvicorn travel_agent.api.app:app --host 127.0.0.1 --port 8010
 | `GET` | `/trips?limit=20` | 最近行程 |
 | `GET` | `/trips/{id}/plans` | 历史版本与变化天 |
 | `GET` | `/trips/{id}/events?run_id=...` | SSE 事件流 |
+
+除 `/login`、`/auth/login`、`/health` 与 `/static/*` 外，HTML、API、OpenAPI 与 SSE 都要求登录；未登录 API 返回 `401`，页面请求跳转到 `/login?next=...`。
 
 SSE 事件为 `node_start / node_end / token / error / done`，带自增 `id`；支持 `Last-Event-ID` 回放，每 15 秒发送心跳。`token` 只传生成字符数，不把模型原始 JSON 铺到界面。
 
@@ -137,7 +213,7 @@ uv run pytest -q
 uv run python -m compileall -q src tests scripts
 ```
 
-默认 184 项测试；MySQL 契约测试需要显式开关：
+默认 210 项测试；MySQL 契约测试需要显式开关：
 
 ```powershell
 $line = Get-Content .env | Where-Object { $_ -like "DATABASE_URL=*" } | Select-Object -First 1
@@ -151,17 +227,19 @@ uv run pytest tests/integration/test_mysql_store.py -q
 uv run python scripts/mysql_smoke.py
 ```
 
-自动测试使用 Fake LLM 与 Mock HTTP，不访问网络；真实端到端使用本机 Ollama，完整生成通常 20–60 秒。
+自动测试使用 Fake LLM 与 Mock HTTP，不访问网络；认证测试覆盖登录成功/失败、限流、Cookie 属性、退出登录与安全响应头。真实端到端使用本机 Ollama，完整生成通常 20–60 秒。
 
 ## 已知边界
 
-- 当前是本地单用户模式，不做登录鉴权，默认只绑定 `127.0.0.1`。
+- 当前是本地单用户模式：只有一个账号，不做注册、找回密码或多用户权限；忘记密码用 `scripts/setup_auth.ps1` 重置。
+- HTTPS 使用本机自签证书，仅适合 `127.0.0.1`；公网部署需要 CA 证书、域名与反向代理。
+- 云端模型需要自行提供 API Key；未配置时 `/health` 显示 `degraded`，行程运行会给出明确错误，不会静默回退。
 - 便携 MySQL 固定端口 `3307`，避免和本机其他项目的 `3306` 冲突。
 - Checkpoint 使用官方 SQLite saver，MySQL 只承担业务数据。
 - 高德 Key 可选；无 Key 时使用内置景点快照，结果中的 `source` 会注明来源。
 - 模型输出未匹配景点证据时，计划会降级为 `degraded` 并在预算页显示警告，不会伪造证据。
 - 路线仍是距离估算，不是导航级路径规划。
-- 本轮不包含 Docker、PyInstaller、RAG/X4、真实支付与多用户权限。
+- 本轮不包含 Docker、PyInstaller、RAG/X4、真实支付与公网多用户部署。
 
 ## 学习与路线
 

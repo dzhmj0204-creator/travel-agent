@@ -448,3 +448,75 @@ flowchart LR
 **UI 验收必须点真按钮。** 只看代码会以为弹窗完整；真实点击才发现关闭/取消没有绑定，首页最近列表也不会刷新。
 
 **本地基础设施要隔离。** 固定端口、独立数据目录、随机密码、`.env` 与被 gitignore 的密码文件，让项目不会污染其他项目和 C 盘。
+
+## W4 · 登录鉴权、HTTPS 与云端模型（2026-12-01）
+
+### 这一轮交付了什么
+
+- 单用户登录：`scrypt` 密码哈希、签名会话 Cookie、登录失败限流、退出登录。
+- 本地 HTTPS：自签证书、`Secure` Cookie、HSTS、CSP 与其余浏览器安全头。
+- 云端模型：OpenAI 兼容客户端，支持 OpenAI / DeepSeek / Moonshot / 通义预设，也可接自定义兼容服务。
+- 运维脚本：`setup_auth.ps1`、`generate_cert.py`、`configure_llm.ps1`、`check_llm.py`、`run_server.py`。
+- 页面：独立登录页、首页“退出”、未登录自动跳转、模型说明从 `/health` 动态读取。
+
+### 问题 → 原因 → 修改 → 证据
+
+**1. 测试把真实 `.env` 的 HTTPS 设置带了进来。**
+
+- 现象：登录测试拿到 `Secure` Cookie，但 TestClient 走 HTTP，后续请求不再携带 Cookie。
+- 原因：`Settings()` 会读取真实 `.env`，测试只隔离了鉴权开关，没有隔离 TLS。
+- 修改：`tests/conftest.py` 同时设置 `AUTH_ENABLED=false` 与 `HTTPS_ENABLED=false`；需要 HTTPS 的测试显式覆盖。
+- 证据：`test_login_logout_roundtrip_with_json` 恢复通过。
+
+**2. 登录成功但配置写错时，只有登录时才暴露。**
+
+- 现象：密码哈希格式错误时，应用能启动，但任何密码都无法登录。
+- 原因：启动时只检查“非空”，没有检查哈希结构。
+- 修改：`is_valid_password_hash()` 校验算法、参数、盐和摘要长度；`create_app` 配置无效时 fail closed。
+- 证据：`test_malformed_password_hash_is_rejected`。
+
+**3. 云端 Key 缺失会让应用无法启动。**
+
+- 现象：切到云端 provider 但未填 Key 时，启动阶段直接抛错，页面也打不开。
+- 原因：模型工厂把配置错误当成了不可恢复的启动错误。
+- 修改：启动时降级为 `UnavailableLLMClient`，`/health` 返回 `degraded` 和具体原因；真正生成时才给出可读错误。
+- 证据：`test_health_reports_missing_cloud_key_without_crashing`。
+
+**4. 首页模型说明写死 Ollama。**
+
+- 现象：切换到云端后，首页仍显示“模型为 Ollama qwen3:8b”。
+- 原因：文案是静态 HTML。
+- 修改：`/health` 增加 `llm_label`，前端拉取后用 `textContent` 更新。
+- 证据：截图 `D:\Codex\travel-agent\screenshots\13-home-w4.png` 显示 `模型 ollama · qwen3:8b`，切换 provider 后会同步变化。
+
+### 真实验收记录
+
+服务：`uv run python scripts/run_server.py`，HTTPS `https://127.0.0.1:8443`。
+
+```text
+GET /            匿名 -> 303 /login?next=/
+GET /trips       匿名 -> 401 UNAUTHORIZED
+POST /auth/login 错误密码 -> 401
+POST /auth/login 正确密码 -> 200，Set-Cookie: HttpOnly; Secure; SameSite=Lax
+GET /trips       已登录 -> 200（读回 W3 的两条杭州行程）
+POST /auth/logout -> 204，再次 GET /trips -> 401
+GET /health -> {"status":"ok","database":"ok","checkpoint":"ok","auth":"ok","tls":"enabled","llm":"ok"}
+```
+
+登录页与登录后首页截图：
+
+- `D:\Codex\travel-agent\screenshots\11-login.png`
+- `D:\Codex\travel-agent\screenshots\12-home-auth.png`
+- `D:\Codex\travel-agent\screenshots\13-home-w4.png`
+
+### 这一阶段学到什么
+
+**安全配置要 fail closed。** 鉴权开关打开但凭据缺失或格式错误时，宁可启动失败，也不要悄悄退化成无保护模式。
+
+**测试必须隔离真实环境。** 只要 `Settings()` 还读 `.env`，测试就会受本机配置影响；显式覆盖关键开关比“在我机器上是绿的”可靠。
+
+**HTTPS 不只是换个端口。** `Secure` Cookie、HSTS、CSP、未登录跳转和 SSE 订阅要一起验证，才能算闭环。
+
+**云端模型要区分“配置错误”和“运行错误”。** 配置问题应在启动或健康检查阶段可见，运行错误则进入行程的 degraded/failed 状态，不能把页面拖垮。
+
+**自签证书是本地方案，不是公网方案。** 浏览器会警告；公网部署需要 CA 证书、域名和反向代理，这部分留给后续。

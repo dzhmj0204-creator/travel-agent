@@ -338,7 +338,34 @@
           deps: "S1"
         },
         {
-          id: "V1", wave: "W4", slot: "集成 Agent", status: "later", name: "端到端与评估",
+          id: "S4", wave: "W4", slot: "Agent E · 服务", status: "done", name: "登录鉴权",
+          goal: "单用户登录后才能访问页面、API、OpenAPI 与 SSE。",
+          input: "S1 的 FastAPI 应用",
+          output: "scrypt 哈希 + 签名会话 + 登录限流 + 退出",
+          files: "services/auth.py、api/middleware.py、web/login.*",
+          accept: "未登录 401/跳转；正确密码登录；连续失败被限流；退出后失效",
+          deps: "S1"
+        },
+        {
+          id: "S5", wave: "W4", slot: "Agent E · 服务", status: "done", name: "HTTPS 与会话安全",
+          goal: "本机 HTTPS 闭环，Cookie 与浏览器安全头符合预期。",
+          input: "S4 的会话",
+          output: "自签证书 + Secure Cookie + HSTS/CSP",
+          files: "services/tls.py、scripts/generate_cert.py、scripts/run_server.py",
+          accept: "8443 可访问；Secure/HttpOnly/SameSite 正确；安全头存在",
+          deps: "S4"
+        },
+        {
+          id: "S6", wave: "W4", slot: "Agent E · 服务", status: "done", name: "云端模型接入",
+          goal: "在 Ollama 与 OpenAI 兼容云端模型之间切换，错误可诊断。",
+          input: "现有 LLMClient 协议",
+          output: "OpenAI 兼容客户端 + 预设 + 配置/检查脚本",
+          files: "services/llm.py、scripts/configure_llm.ps1、scripts/check_llm.py",
+          accept: "非流式/流式 JSON 可用；缺 Key 时健康检查 degraded；Key 不出现在前端",
+          deps: "S1"
+        },
+        {
+          id: "V1", wave: "W5", slot: "集成 Agent", status: "later", name: "端到端与评估",
           goal: "用固定场景集验证结构、预算与“局部性”，产出可复现指标。",
           input: "全部能力",
           output: "场景集 + 评估报告 + 指标表",
@@ -347,7 +374,7 @@
           deps: "S3、D2"
         },
         {
-          id: "V2", wave: "W4", slot: "集成 Agent", status: "later", name: "Docker Compose",
+          id: "V2", wave: "W5", slot: "集成 Agent", status: "later", name: "Docker Compose",
           goal: "一条命令起服务与依赖，保证别人能复现。",
           input: "S1、D1",
           output: "compose 文件 + 环境说明",
@@ -356,7 +383,7 @@
           deps: "S1、D1"
         },
         {
-          id: "V3", wave: "W4", slot: "集成 Agent", status: "later", name: "文档与简历映射",
+          id: "V3", wave: "W5", slot: "集成 Agent", status: "later", name: "文档与简历映射",
           goal: "每条技术声明都能指向代码、测试或设计说明，不写没做过的。",
           input: "全部实现与测试",
           output: "架构文档 + 技术点对照表",
@@ -371,7 +398,8 @@
         { id: "W1", name: "并行冲刺", note: "4 个 Agent 同时开工 · 只碰各自目录" },
         { id: "W2", name: "生成与重规划", note: "3 个 Agent · 依赖 W1 产物" },
         { id: "W3", name: "服务与数据", note: "3 个 Agent · 接口冻结后可并行" },
-        { id: "W4", name: "收敛交付", note: "串行 · 集成、评估、文档" }
+        { id: "W4", name: "安全与云端", note: "登录、HTTPS、云端模型" },
+        { id: "W5", name: "收敛交付", note: "串行 · 集成、评估、容器与文档" }
       ];
 
       const SLOT_ORDER = ["集成 Agent", "Agent A · 工具", "Agent B · 规划", "Agent C · 上下文", "Agent D · 质量", "Agent E · 服务", "Agent F · 数据"];
