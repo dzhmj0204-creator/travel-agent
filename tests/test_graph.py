@@ -3,7 +3,7 @@ from typing import Any
 from datetime import date
 
 from travel_agent.graph.builder import build_trip_graph
-from travel_agent.graph.nodes import make_extract_request_node
+from travel_agent.graph.nodes.request import make_extract_request_node
 from travel_agent.graph.state import create_initial_state
 from travel_agent.services.llm import LLMTransportError
 

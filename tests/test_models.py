@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from travel_agent.domain.models import (
+from travel_agent.domain.request import (
     Pace,
     PreferenceTag,
     TravelRequest,

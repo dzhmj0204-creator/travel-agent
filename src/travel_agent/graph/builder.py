@@ -4,7 +4,7 @@ from typing import Literal
 
 from langgraph.graph import END, START, StateGraph
 
-from travel_agent.graph.nodes import (
+from travel_agent.graph.nodes.request import (
     ask_clarification,
     finalize_request,
     make_extract_request_node,

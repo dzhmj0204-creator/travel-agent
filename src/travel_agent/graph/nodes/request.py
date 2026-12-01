@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
-from travel_agent.domain.models import (
+from travel_agent.domain.request import (
     TravelRequestDraft,
     build_clarification,
     missing_required_fields,
