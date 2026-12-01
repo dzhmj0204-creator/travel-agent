@@ -4,6 +4,7 @@ from typing import Any, Literal, TypedDict
 
 
 RequestStatus = Literal["ready", "needs_clarification", "failed"]
+PlanStatus = Literal["not_started", "planned", "degraded", "failed"]
 
 
 class TripState(TypedDict, total=False):
@@ -16,6 +17,12 @@ class TripState(TypedDict, total=False):
     itinerary: dict[str, Any] | None
     plan: dict[str, Any] | None
     plan_version: int
+    plan_status: PlanStatus
+    plan_attempt: int
+    plan_feedback: list[str]
+    issues: list[dict[str, Any]]
+    budget: dict[str, Any] | None
+    warnings: list[str]
     summary: str | None
     missing_fields: list[str]
     clarification: str | None
@@ -33,6 +40,12 @@ def create_initial_state(user_input: str) -> TripState:
         "itinerary": None,
         "plan": None,
         "plan_version": 0,
+        "plan_status": "not_started",
+        "plan_attempt": 0,
+        "plan_feedback": [],
+        "issues": [],
+        "budget": None,
+        "warnings": [],
         "summary": None,
         "missing_fields": [],
         "clarification": None,

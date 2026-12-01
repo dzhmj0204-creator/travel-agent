@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     llm_api_key: str | None = None
     llm_timeout_seconds: float = Field(default=180.0, gt=0)
     llm_max_attempts: int = Field(default=2, ge=1, le=3)
+    amap_api_key: str | None = None
 
 
 @lru_cache

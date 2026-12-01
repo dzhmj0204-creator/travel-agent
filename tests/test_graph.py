@@ -2,7 +2,7 @@ from typing import Any
 
 from datetime import date
 
-from travel_agent.graph.builder import build_trip_graph
+from travel_agent.graph.builder import build_request_graph
 from travel_agent.graph.nodes.request import make_extract_request_node
 from travel_agent.graph.state import create_initial_state
 from travel_agent.services.llm import LLMTransportError
@@ -35,7 +35,7 @@ class FakeLLM:
 
 def invoke(responses: list[dict[str, Any] | Exception], text: str) -> tuple[dict[str, Any], FakeLLM]:
     llm = FakeLLM(responses)
-    graph = build_trip_graph(llm, max_attempts=2)
+    graph = build_request_graph(llm, max_attempts=2)
     state = graph.invoke(create_initial_state(text))
     return state, llm
 

@@ -60,11 +60,13 @@ class ToolResult(BaseModel):
         data: Any,
         latency_ms: int = 0,
         source: str | None = None,
+        message: str | None = None,
     ) -> "ToolResult":
         return cls(
             tool=tool,
             ok=True,
             data=data,
+            message=message,
             latency_ms=latency_ms,
             source=source,
         )
