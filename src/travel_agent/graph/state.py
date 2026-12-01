@@ -5,12 +5,16 @@ from typing import Any, Literal, TypedDict
 
 RequestStatus = Literal["ready", "needs_clarification", "failed"]
 PlanStatus = Literal["not_started", "planned", "degraded", "failed"]
+SessionMode = Literal["initial", "clarify", "followup"]
 
 
 class TripState(TypedDict, total=False):
     """LangGraph 在节点之间传递的可序列化状态。"""
 
     user_input: str
+    run_id: str
+    mode: SessionMode
+    messages: list[dict[str, Any]]
     draft: dict[str, Any] | None
     request: dict[str, Any] | None
     tool_results: dict[str, dict[str, Any]]
@@ -20,6 +24,15 @@ class TripState(TypedDict, total=False):
     plan_status: PlanStatus
     plan_attempt: int
     plan_feedback: list[str]
+    previous_plan: dict[str, Any] | None
+    intent: dict[str, Any] | None
+    scope: dict[str, Any] | None
+    affected_days: list[int]
+    request_patch: dict[str, Any] | None
+    assistant_message: str | None
+    changed_days: list[int]
+    replan_attempt: int
+    replan_feedback: list[str]
     issues: list[dict[str, Any]]
     budget: dict[str, Any] | None
     warnings: list[str]
@@ -34,6 +47,9 @@ class TripState(TypedDict, total=False):
 def create_initial_state(user_input: str) -> TripState:
     return {
         "user_input": user_input,
+        "run_id": None,
+        "mode": "initial",
+        "messages": [],
         "draft": None,
         "request": None,
         "tool_results": {},
@@ -43,6 +59,15 @@ def create_initial_state(user_input: str) -> TripState:
         "plan_status": "not_started",
         "plan_attempt": 0,
         "plan_feedback": [],
+        "previous_plan": None,
+        "intent": None,
+        "scope": None,
+        "affected_days": [],
+        "request_patch": None,
+        "assistant_message": None,
+        "changed_days": [],
+        "replan_attempt": 0,
+        "replan_feedback": [],
         "issues": [],
         "budget": None,
         "warnings": [],

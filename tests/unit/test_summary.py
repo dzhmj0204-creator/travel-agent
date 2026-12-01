@@ -29,6 +29,7 @@ class FakeLLM:
         system_prompt: str,
         user_prompt: str,
         json_schema: dict[str, Any],
+        on_token=None,
     ) -> dict[str, Any]:
         self.calls.append(
             {

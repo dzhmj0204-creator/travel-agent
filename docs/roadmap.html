@@ -293,7 +293,7 @@
           deps: "X1"
         },
         {
-          id: "S1", wave: "W3", slot: "Agent E · 服务", status: "later", name: "FastAPI 接口",
+          id: "S1", wave: "W3", slot: "Agent E · 服务", status: "done", name: "FastAPI 接口",
           goal: "把图包成 HTTP 服务：建行程、继续对话、查行程。",
           input: "已稳定的图与 Pydantic 契约",
           output: "POST /trips、POST /trips/{id}/messages、GET /trips/{id}",
@@ -302,7 +302,7 @@
           deps: "R3、G2"
         },
         {
-          id: "S2", wave: "W3", slot: "Agent E · 服务", status: "later", name: "SSE 事件流",
+          id: "S2", wave: "W3", slot: "Agent E · 服务", status: "done", name: "SSE 事件流",
           goal: "把真实节点进度推给前端，而不是前端定时器假装进度。",
           input: "graph.stream 事件",
           output: "node_start / node_end / token / error / done 五类事件",
@@ -311,7 +311,7 @@
           deps: "S1"
         },
         {
-          id: "S3", wave: "W3", slot: "Agent E · 服务", status: "later", name: "最小交互界面",
+          id: "S3", wave: "W3", slot: "Agent E · 服务", status: "done", name: "最小交互界面",
           goal: "能看见节点进度、按天编辑、触发重规划即可，不做设计系统。",
           input: "S2 事件流",
           output: "单页客户端或增强 CLI",
@@ -320,7 +320,7 @@
           deps: "S2"
         },
         {
-          id: "D1", wave: "W3", slot: "Agent F · 数据", status: "later", name: "MySQL 持久化",
+          id: "D1", wave: "W3", slot: "Agent F · 数据", status: "done", name: "MySQL 持久化",
           goal: "保存用户、会话、消息、行程与版本，支持查历史。",
           input: "C3 的 plan 模型",
           output: "表结构 + 仓储层 + 迁移脚本",
@@ -329,7 +329,7 @@
           deps: "C3"
         },
         {
-          id: "D2", wave: "W3", slot: "Agent F · 数据", status: "later", name: "Checkpoint 与恢复",
+          id: "D2", wave: "W3", slot: "Agent F · 数据", status: "done", name: "Checkpoint 与恢复",
           goal: "进程中断后能从中断节点继续，而不是从头再跑一遍。",
           input: "thread_id、图状态",
           output: "checkpointer 配置 + 恢复接口",

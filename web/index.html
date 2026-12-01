@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f4ede0" />
+    <title>行页 · 智能旅行助手</title>
+    <link rel="stylesheet" href="/static/vendor/swiper/swiper-bundle.min.css" />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="paper-grain" aria-hidden="true"></div>
+    <header class="topbar">
+      <a class="brand" href="#/" aria-label="返回首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" role="img">
+            <path d="M6 24c5-1 7-6 9-11 1.5-3.8 4-6 8-6 1 4-1 7-4 9-2.4 1.6-5 2.4-8 2.5" />
+            <circle cx="24" cy="8" r="2.2" />
+          </svg>
+        </span>
+        <span class="brand-text">行页</span>
+      </a>
+      <div class="topbar-trip">
+        <span id="trip-title" class="trip-title">智能旅行助手</span>
+        <span id="version-badge" class="version-badge" hidden>v1</span>
+      </div>
+      <div class="topbar-actions">
+        <span id="mini-status" class="mini-status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="mini-status-text">准备出发</span>
+        </span>
+        <button id="new-trip-button" class="ghost-button" type="button">新建行程</button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <div id="swiper" class="swiper">
+        <div id="slides" class="swiper-wrapper"></div>
+        <div class="swiper-pagination" aria-label="页面导航"></div>
+      </div>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <dialog id="edit-dialog" class="edit-dialog">
+      <form id="edit-form" method="dialog">
+        <div class="dialog-head">
+          <div>
+            <p class="eyebrow">LOCAL EDIT</p>
+            <h2 id="dialog-title">改这一天</h2>
+          </div>
+          <button id="dialog-close" class="icon-button" type="button" aria-label="关闭" data-action="cancel-dialog">×</button>
+        </div>
+        <label class="field-label" for="edit-input">想怎么改？</label>
+        <textarea id="edit-input" name="text" rows="4" maxlength="2000" required
+          placeholder="例如：把第 2 天改轻松一点，少走路，多留时间喝茶。"></textarea>
+        <div id="quick-chips" class="quick-chips" aria-label="快捷指令"></div>
+        <div class="dialog-actions">
+          <button class="ghost-button" type="button" data-action="cancel-dialog">取消</button>
+          <button id="edit-submit" class="primary-button" type="submit">开始重排</button>
+        </div>
+        <p class="dialog-hint">只会修改你指定的范围；其他天保持原样，版本号会递增。</p>
+      </form>
+    </dialog>
+
+    <script src="/static/vendor/swiper/swiper-bundle.min.js"></script>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

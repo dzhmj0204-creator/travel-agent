@@ -314,9 +314,21 @@ def finalize_plan(state: TripState) -> dict[str, Any]:
         }
 
     budget = BudgetBreakdown.model_validate(raw_budget)
+    previous_plan = state.get("previous_plan")
+    previous_version = (
+        int(previous_plan.get("plan_version", 0))
+        if isinstance(previous_plan, dict)
+        else 0
+    )
+    plan_id = (
+        str(previous_plan.get("plan_id"))
+        if isinstance(previous_plan, dict) and previous_plan.get("plan_id")
+        else uuid4().hex
+    )
+    plan_version = max(previous_version, state.get("plan_version", 0)) + 1
     plan = TripPlan(
-        plan_id=uuid4().hex,
-        plan_version=state.get("plan_version", 0) + 1,
+        plan_id=plan_id,
+        plan_version=plan_version,
         budget=budget,
         **draft.model_dump(),
     )
@@ -336,10 +348,15 @@ def finalize_plan(state: TripState) -> dict[str, Any]:
         elif issue.get("level") == "warning":
             warnings.append(f"{issue.get('code')}: {issue.get('message')}")
     warnings = _append_unique([], warnings)
+    if state.get("scope") is not None:
+        changed_days = list(state.get("changed_days") or [])
+    else:
+        changed_days = list(range(len(plan.days)))
 
     return {
         "plan": plan.model_dump(mode="json"),
         "plan_version": plan.plan_version,
+        "changed_days": changed_days,
         "plan_status": "degraded" if warnings else "planned",
         "warnings": warnings,
         "trace": trace,
@@ -351,9 +368,16 @@ def mark_plan_failed(state: TripState) -> dict[str, Any]:
     errors = list(state.get("errors", []))
     if not errors:
         errors.append("行程规划失败")
+    previous_plan = state.get("previous_plan")
+    plan_version = (
+        int(previous_plan.get("plan_version", 0))
+        if isinstance(previous_plan, dict)
+        else state.get("plan_version", 0)
+    )
     return {
         "plan_status": "failed",
-        "plan": None,
+        "plan": previous_plan,
+        "plan_version": plan_version,
         "errors": errors,
         "trace": trace,
     }

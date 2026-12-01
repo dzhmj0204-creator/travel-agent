@@ -28,7 +28,7 @@ def _today_in_shanghai() -> date:
     return datetime.now(ZoneInfo("Asia/Shanghai")).date()
 
 
-def _system_prompt(today: date) -> str:
+def build_request_system_prompt(today: date) -> str:
     weekday_names = "一二三四五六日"
     today_weekday = weekday_names[today.weekday()]
     this_monday = today - timedelta(days=today.weekday())
@@ -110,7 +110,7 @@ def make_extract_request_node(
             )
 
         current_date = today or _today_in_shanghai()
-        system_prompt = _system_prompt(current_date)
+        system_prompt = build_request_system_prompt(current_date)
         schema = TravelRequestDraft.model_json_schema()
         last_error: str | None = None
 
@@ -154,6 +154,82 @@ def make_extract_request_node(
         )
 
     return extract_request
+
+
+def make_merge_request_node(
+    llm: LLMClient,
+    *,
+    max_attempts: int = 2,
+    today: date | None = None,
+) -> Node:
+    """把用户澄清补充合并进已有需求草稿，而不是重新猜测整份需求。"""
+
+    def merge_request(state: TripState) -> dict[str, Any]:
+        trace = [*state.get("trace", []), "merge_request"]
+        errors = list(state.get("errors", []))
+        user_input = state.get("user_input", "").strip()
+        prior = state.get("draft")
+        if not user_input:
+            return _failed_update(
+                state,
+                message="用户补充为空",
+                errors=errors,
+                trace=trace,
+            )
+
+        current_date = today or _today_in_shanghai()
+        system_prompt = (
+            build_request_system_prompt(current_date)
+            + "\n\n这是多轮澄清场景：你会收到一份已有需求草稿和用户的新补充。"
+            "只更新用户明确提到的字段，保留草稿中已有的其他字段；"
+            "不得补全用户没有提供的信息。用户明确修改某个字段时，以新说法为准。"
+        )
+        schema = TravelRequestDraft.model_json_schema()
+        last_error: str | None = None
+
+        for attempt in range(1, max_attempts + 1):
+            retry_instruction = ""
+            if last_error:
+                retry_instruction = (
+                    "\n\n上一次输出未通过校验。"
+                    f"错误：{last_error}。请修正后只输出符合 JSON Schema 的对象。"
+                )
+            user_prompt = (
+                "已有需求草稿：\n"
+                f"{prior if prior is not None else '{}'}\n\n"
+                f"用户补充：{user_input}{retry_instruction}"
+            )
+            try:
+                raw = llm.generate_json(
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    json_schema=schema,
+                )
+                draft = TravelRequestDraft.model_validate(raw)
+                return {
+                    "draft": draft.model_dump(mode="json"),
+                    "errors": errors,
+                    "trace": trace,
+                }
+            except LLMTransportError as exc:
+                return _failed_update(
+                    state,
+                    message=f"模型连接失败：{exc}",
+                    errors=errors,
+                    trace=trace,
+                )
+            except (LLMResponseError, ValidationError, ValueError) as exc:
+                last_error = _validation_error_summary(exc)
+                errors.append(f"第 {attempt} 次澄清合并失败：{last_error}")
+
+        return _failed_update(
+            state,
+            message=f"模型连续 {max_attempts} 次未能合并澄清信息",
+            errors=errors,
+            trace=trace,
+        )
+
+    return merge_request
 
 
 def validate_request(state: TripState) -> dict[str, Any]:

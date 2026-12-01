@@ -28,6 +28,7 @@ class FakeLLM:
         system_prompt: str,
         user_prompt: str,
         json_schema: dict[str, Any],
+        on_token=None,
     ) -> dict[str, Any]:
         self.calls.append(
             {
@@ -41,6 +42,10 @@ class FakeLLM:
         item = self._responses.pop(0)
         if isinstance(item, Exception):
             raise item
+        if on_token is not None:
+            import json
+
+            on_token(json.dumps(item, ensure_ascii=False))
         return item
 
 
@@ -100,6 +105,27 @@ def poi_candidates(city: str = "杭州") -> list[PoiCandidate]:
             name="灵隐寺",
             address=f"{city}市西湖区灵隐路",
             location=GeoPoint(longitude=120.1010, latitude=30.2410),
+            category="attraction",
+            source="fake",
+        ),
+        PoiCandidate(
+            name="西溪国家湿地公园",
+            address=f"{city}市西湖区天目山路",
+            location=GeoPoint(longitude=120.0700, latitude=30.2700),
+            category="attraction",
+            source="fake",
+        ),
+        PoiCandidate(
+            name="河坊街",
+            address=f"{city}市上城区河坊街",
+            location=GeoPoint(longitude=120.1690, latitude=30.2420),
+            category="attraction",
+            source="fake",
+        ),
+        PoiCandidate(
+            name="雷峰塔",
+            address=f"{city}市西湖区南山路",
+            location=GeoPoint(longitude=120.1490, latitude=30.2310),
             category="attraction",
             source="fake",
         ),

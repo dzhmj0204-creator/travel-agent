@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any, Protocol, runtime_checkable
 
 import httpx
@@ -28,6 +29,7 @@ class LLMClient(Protocol):
         system_prompt: str,
         user_prompt: str,
         json_schema: dict[str, Any],
+        on_token: Callable[[str], None] | None = None,
     ) -> dict[str, Any]:
         """Return a JSON object constrained by the supplied schema."""
 
@@ -58,10 +60,11 @@ class OllamaClient:
         system_prompt: str,
         user_prompt: str,
         json_schema: dict[str, Any],
+        on_token: Callable[[str], None] | None = None,
     ) -> dict[str, Any]:
         payload = {
             "model": self.model,
-            "stream": False,
+            "stream": on_token is not None,
             "think": False,
             "format": json_schema,
             "messages": [
@@ -74,6 +77,21 @@ class OllamaClient:
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
 
+        if on_token is not None:
+            content = self._stream_content(payload, headers, on_token)
+        else:
+            content = self._complete_content(payload, headers)
+
+        try:
+            parsed = json.loads(content)
+        except json.JSONDecodeError as exc:
+            raise LLMResponseError(f"模型内容不是合法 JSON：{content[:300]}") from exc
+
+        if not isinstance(parsed, dict):
+            raise LLMResponseError("模型 JSON 顶层必须是对象")
+        return parsed
+
+    def _complete_content(self, payload: dict[str, Any], headers: dict[str, str]) -> str:
         try:
             response = self._client.post(
                 f"{self.base_url}/api/chat",
@@ -99,15 +117,62 @@ class OllamaClient:
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, str):
             raise LLMResponseError("Ollama 响应中缺少 message.content")
+        return content
 
+    def _stream_content(
+        self,
+        payload: dict[str, Any],
+        headers: dict[str, str],
+        on_token: Callable[[str], None],
+    ) -> str:
+        chunks: list[str] = []
         try:
-            parsed = json.loads(content)
-        except json.JSONDecodeError as exc:
-            raise LLMResponseError(f"模型内容不是合法 JSON：{content[:300]}") from exc
+            with self._client.stream(
+                "POST",
+                f"{self.base_url}/api/chat",
+                json=payload,
+                headers=headers,
+            ) as response:
+                response.raise_for_status()
+                for line in response.iter_lines():
+                    if not line:
+                        continue
+                    try:
+                        part = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(part, dict):
+                        continue
+                    if part.get("error"):
+                        raise LLMResponseError(
+                            f"Ollama 流式响应报错：{part['error']}"
+                        )
+                    message = part.get("message")
+                    delta = (
+                        message.get("content")
+                        if isinstance(message, dict)
+                        else None
+                    )
+                    if not isinstance(delta, str) or not delta:
+                        continue
+                    chunks.append(delta)
+                    try:
+                        on_token(delta)
+                    except Exception:
+                        continue
+        except httpx.TimeoutException as exc:
+            raise LLMTransportError(f"调用 Ollama 超时：{exc}") from exc
+        except httpx.HTTPStatusError as exc:
+            raise LLMTransportError(
+                f"Ollama 返回 HTTP {exc.response.status_code}："
+                f"{exc.response.text[:300]}"
+            ) from exc
+        except httpx.RequestError as exc:
+            raise LLMTransportError(f"无法连接 Ollama：{exc}") from exc
 
-        if not isinstance(parsed, dict):
-            raise LLMResponseError("模型 JSON 顶层必须是对象")
-        return parsed
+        if not chunks:
+            raise LLMResponseError("Ollama 流式响应中没有文本内容")
+        return "".join(chunks)
 
 
 def create_llm_client(settings: Settings) -> LLMClient:

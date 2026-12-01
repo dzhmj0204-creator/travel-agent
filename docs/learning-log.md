@@ -367,3 +367,84 @@ flowchart LR
 **降级必须可见。** 高德失败回退快照不是问题，问题是让人误以为数据来自高德。`source` 和 `warnings` 是诚实系统的最低成本。
 
 **重试要有边界和分类。** 连接失败重试只是浪费时间；结构错误和超预算才值得带反馈再试一次。
+
+---
+
+## W3 · 服务化与数据闭环（2026-12-01）
+
+### 这一轮交付了什么
+
+五项成果：
+
+1. **R1 意图路由**：`new_trip / modify_plan / question / clarification_answer` 四类输入分流。
+2. **R2 影响范围**：支持“只改第 2 天”“整体换风格”“只改预算”，输出 `scope + affected_days + request_patch`。
+3. **R3 局部重规划**：未受影响天逐字段保留，版本递增，预算重算并重新校验；失败保留旧计划。
+4. **S1–S3 服务与界面**：FastAPI + 后台运行器 + SSE + Swiper 纵向手账页，首页、进度、澄清、每日、预算全链路可点。
+5. **D1–D2 持久化与恢复**：MySQL 8.4 业务表 + Alembic + SQLAlchemy 仓储；官方 SQLite Checkpoint；重启后中断运行可恢复。
+
+### 问题 → 原因 → 修改 → 证据
+
+**1. 8B 把用户明确说的“第 2 天”判成整体重排。**
+
+- 原因：模型容易把“轻松一点”理解成整体风格，且会把未修改字段也回显进 `request_patch`。
+- 修改：增加确定性兜底：显式“第 N 天”优先解析；对 patch 做“只保留真正变化的字段”过滤；非法 scope 归一为需要澄清。
+- 证据：真实杭州行程 trace 为 `classify_intent, analyze_scope, apply_request_patch, replan_days, enrich_itinerary, validate_replan, finalize_plan`，`changed_days=[1]`，第 1/3 天逐字段不变，版本 v1→v2。
+
+**2. 直接杀进程后恢复会从头重跑，Checkpoint 好像没生效。**
+
+- 原因：LangGraph 1.2 的 `durability` 默认是 `async`。在节点执行中途 `os._exit` 时，已完成的写入还在 `writes` 表，没有落成下一个 checkpoint。
+- 修改：给真实 checkpoint 图显式传 `durability="sync"`，保证每个 superstep 在进入下一步之前提交。
+- 证据：SQLite 中同一 thread_id 的 checkpoint 从 1 个 input 行增加到 9 个步骤；子进程恢复测试断言 `first` 节点只执行一次。
+
+**3. 给没有 checkpointer 的测试图传 `durability` 会报 `_put_checkpoint_fut`。**
+
+- 原因：LangGraph 在没有 checkpointer 时仍进入 sync 分支，内部对象缺少该属性。
+- 修改：运行器先检查 `graph.checkpointer`，有才传 `durability="sync"`；没有则走普通 `invoke`。
+- 证据：184 项全量测试恢复全绿，SSE 顺序测试不再出现 `error` 首事件。
+
+**4. PowerShell 5.1 解析不了无 BOM 的中文脚本，MySQL 又拒绝带 BOM 的 `my.ini`。**
+
+- 原因：Windows PowerShell 5.1 默认按 ANSI 读取无 BOM 文件；`Set-Content -Encoding UTF8` 会写 BOM，MySQL 配置解析器不认。
+- 修改：脚本提示改为 ASCII；`my.ini` 用 ASCII 写入；`.env` 用 `UTF8Encoding(false)` 写无 BOM。
+- 证据：`mysql_start.ps1` 可重复执行，`mysqld --version` 与 Alembic 迁移均成功。
+
+**5. 本机 3306 已被另一个项目占用。**
+
+- 原因：`D:\Codex\uav-emergency` 的 MySQL 8.0.46 正在监听 3306/33060。
+- 修改：本项目固定 `127.0.0.1:3307`，数据目录独立，不注册服务。
+- 证据：`/health` 返回 `database=ok`；MySQL 冒烟通过；重启服务后仍能按 trip id 读回 v2/v3。
+
+**6. 网页弹窗的“关闭/取消”按钮点了没反应。**
+
+- 原因：HTML 里有按钮，但全局点击代理只处理 `[data-action]`，这两个按钮缺少该属性。
+- 修改：补 `data-action="cancel-dialog"`；真实浏览器点击验证弹窗关闭。
+- 证据：截图 `09-v3-edit-dialog.png`；快捷指令、取消、原生必填提示均通过。
+
+**7. 返回首页后“最近行程”还是旧缓存。**
+
+- 原因：`handleRoute()` 回首页只重渲染，没有重新请求 `/trips`。
+- 修改：回首页与行程读取失败时都调用 `loadRecent()`。
+- 证据：重启后首页从 1 条旧内存记录刷新为 MySQL 中的 2 条真实记录。
+
+### 真实验收记录
+
+- **创建**：杭州三日，预算 2000 元；`planned`，总花费 1440 元，3 天，trace 完整。
+- **MySQL**：`users=1, trips=1, messages=2, runs=1, plans=1`；重复保存同版本后 `plans` 仍为 1 行。
+- **Checkpoint**：首次运行写入 9 个 checkpoint 步骤。
+- **局部修改**：v1→v2，`changed_days=[1]`，第 1/3 天逐字段完全一致。
+- **重启读回**：服务重启后仍返回 `planned / v2 / 第2天=西湖自然风光与茶歇`。
+- **真实中断恢复**：整体重排运行中强制杀进程；重启后 `status=interrupted, resumable=true`；`/resume` 后完成 v3，trace 8 个节点无重复，说明已完成节点没有重跑。
+- **真实澄清**：缺城市/日期时返回 `needs_clarification`；补“去杭州，2026年12月2日出发”后走 `merge_request` 并生成 3 天计划。
+- **界面**：Swiper 5 页、版本 v3、每日修改弹窗、预算页降级警告均可见；截图保存在 `D:\Codex\travel-agent\screenshots`。
+
+### 这一阶段学到什么
+
+**“有 checkpointer”不等于“可恢复”。** 持久化策略必须和进程中断模型匹配；默认异步落盘在强杀进程时就是不可用的。`durability="sync"` 是这次闭环的关键开关。
+
+**显式约束要用确定性代码兜底。** 小模型会漏掉“第 2 天”这种明确范围。把关键范围解析、patch 过滤、版本合并写成纯函数，比继续加提示词可靠。
+
+**服务化要先可见，再持久化。** 阶段 A 用内存存储先把“输入→SSE→页面→按天修改”跑通，阶段 B 再替换 MySQL 和 Checkpoint，问题定位成本低很多。
+
+**UI 验收必须点真按钮。** 只看代码会以为弹窗完整；真实点击才发现关闭/取消没有绑定，首页最近列表也不会刷新。
+
+**本地基础设施要隔离。** 固定端口、独立数据目录、随机密码、`.env` 与被 gitignore 的密码文件，让项目不会污染其他项目和 C 盘。
