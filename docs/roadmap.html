@@ -1,0 +1,544 @@
+<div id="travel-roadmap">
+  <style>
+    #travel-roadmap {
+      --rm-edge: color-mix(in srgb, var(--foreground) 14%, var(--background));
+      display: grid;
+      gap: calc(var(--font-size-base) * 1);
+      color: var(--foreground);
+    }
+    #travel-roadmap .rm-head { display: grid; gap: calc(var(--font-size-base) * .25); }
+    #travel-roadmap .rm-sub { color: var(--muted-foreground); }
+    #travel-roadmap .wave {
+      display: grid;
+      grid-template-columns: 132px minmax(0, 1fr);
+      gap: calc(var(--font-size-base) * 1);
+      align-items: start;
+      padding-block: calc(var(--font-size-base) * .85);
+    }
+    #travel-roadmap .wave + .wave { border-top: 1px solid var(--rm-edge); }
+    #travel-roadmap .wave-id {
+      font-family: ui-monospace, monospace;
+      color: var(--muted-foreground);
+    }
+    #travel-roadmap .wave-name { font-weight: 500; }
+    #travel-roadmap .wave-note {
+      color: var(--muted-foreground);
+      font-size: var(--font-size-small, .85em);
+    }
+    #travel-roadmap .wave-body {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+      gap: calc(var(--font-size-base) * .6);
+      min-width: 0;
+    }
+    #travel-roadmap .lane-group {
+      display: grid;
+      gap: calc(var(--font-size-base) * .35);
+      align-content: start;
+      min-width: 0;
+    }
+    #travel-roadmap .lane-name {
+      color: var(--muted-foreground);
+      font-family: ui-monospace, monospace;
+      font-size: var(--font-size-small, .85em);
+    }
+    #travel-roadmap .chips {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(148px, 100%), 1fr));
+      gap: calc(var(--font-size-base) * .3);
+      min-width: 0;
+    }
+    #travel-roadmap .chip { display: inline-flex; align-items: center; gap: .45em; text-align: left; }
+    #travel-roadmap .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      flex: none;
+      background: var(--muted-foreground);
+    }
+    #travel-roadmap .dot.done { background: var(--green); }
+    #travel-roadmap .dot.next { background: var(--blue); }
+    #travel-roadmap .dot.later { background: color-mix(in srgb, var(--foreground) 30%, var(--background)); }
+    #travel-roadmap .slot-card { display: grid; gap: calc(var(--font-size-base) * .3); align-content: start; }
+    #travel-roadmap .slot-head { font-size: var(--font-size-small, .85em); color: var(--muted-foreground); }
+    #travel-roadmap .rm-detail { display: grid; gap: calc(var(--font-size-base) * .4); }
+    #travel-roadmap .rm-detail h3 { margin: 0; }
+    #travel-roadmap .detail-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: .75em; }
+    #travel-roadmap .detail-key { color: var(--muted-foreground); }
+    #travel-roadmap .detail-mono { font-family: ui-monospace, monospace; word-break: break-word; }
+    #travel-roadmap .legend { display: flex; flex-wrap: wrap; gap: calc(var(--font-size-base) * .8); color: var(--muted-foreground); }
+    #travel-roadmap .legend span { display: inline-flex; align-items: center; gap: .4em; }
+    @media (max-width: 560px) {
+      #travel-roadmap .wave { grid-template-columns: 1fr; gap: calc(var(--font-size-base) * .4); }
+      #travel-roadmap .detail-row { grid-template-columns: 1fr; gap: .15em; }
+    }
+  </style>
+
+  <div class="rm-head">
+    <h2>智能旅行助手 · 模块与并行开发路线</h2>
+    <p class="rm-sub">阶段 1 已跑通。之后每一步都可以整包交给一个 Agent，只要先冻结契约、划清文件归属。</p>
+    <div class="legend">
+      <span><i class="dot done"></i>已完成</span>
+      <span><i class="dot next"></i>下一批</span>
+      <span><i class="dot later"></i>后续</span>
+    </div>
+  </div>
+
+  <div class="nav nav-pills" role="tablist" aria-label="路线视图">
+    <button class="nav-link active" id="rm-tab-wave" role="tab" aria-controls="rm-panel-wave" aria-selected="true" type="button">按开发批次</button>
+    <button class="nav-link" id="rm-tab-agent" role="tab" aria-controls="rm-panel-agent" aria-selected="false" type="button">按 Agent 并行</button>
+  </div>
+
+  <div id="rm-panel-wave" role="tabpanel" aria-labelledby="rm-tab-wave">
+    <div id="rm-wave-view"></div>
+  </div>
+  <div id="rm-panel-agent" role="tabpanel" aria-labelledby="rm-tab-agent" hidden>
+    <p class="rm-sub">每个 Agent 只写自己的目录；builder.py 与契约文件由集成者独占。最多同时开 4 个。</p>
+    <div id="rm-agent-view"></div>
+  </div>
+
+  <div class="card rm-detail" id="rm-detail" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const root = document.getElementById("travel-roadmap");
+      if (!root) return;
+
+      const MODULES = [
+        {
+          id: "C1", wave: "W0", slot: "集成 Agent", status: "next", name: "节点文件拆分",
+          goal: "把 225 行的 graph/nodes.py 拆成 nodes/ 包，行为不变。这是并行开发的前置条件：否则两个 Agent 会改同一个文件。",
+          input: "现有 18 项测试全绿",
+          output: "nodes/request.py、nodes/plan.py、nodes/tools.py、nodes/replan.py；builder 只做接线",
+          files: "src/travel_agent/graph/nodes/*",
+          accept: "pytest 18 项仍全绿；CLI 四个场景输出不变",
+          deps: "无"
+        },
+        {
+          id: "C2", wave: "W0", slot: "集成 Agent", status: "next", name: "工具结果契约",
+          goal: "先定义工具怎么成功、怎么失败，再让 A Agent 去接真实 API。否则每个工具各写一套错误处理。",
+          input: "需求：单工具失败不能拖垮整张图",
+          output: "ToolResult(ok, data, error_code, message, latency_ms, source) 与 ToolErrorCode 枚举",
+          files: "domain/tools.py",
+          accept: "超时、HTTP 错误、空结果、参数非法四类都能构造；单测覆盖",
+          deps: "无"
+        },
+        {
+          id: "C3", wave: "W0", slot: "集成 Agent", status: "next", name: "行程数据契约",
+          goal: "冻结 TripPlan / DayPlan / Attraction / Meal / Budget 的字段名，后续生成、校验、前端都按它走。",
+          input: "阶段 1 的 TravelRequest",
+          output: "domain/plan.py，含 plan_version 与 plan_id",
+          files: "domain/plan.py",
+          accept: "模型 JSON Schema 可导出；三天行程样例能通过校验",
+          deps: "无"
+        },
+        {
+          id: "C4", wave: "W0", slot: "集成 Agent", status: "next", name: "State 扩展与夹具",
+          goal: "把所有节点要共享的键一次加齐，避免后面每个 Agent 都去改 state.py。",
+          input: "阶段 1 TripState",
+          output: "新增 tool_results、plan、plan_version、summary；6 个固定输入夹具",
+          files: "graph/state.py、tests/fixtures/",
+          accept: "State 可 JSON 序列化；夹具覆盖完整/缺字段/模糊/相对日期",
+          deps: "C2、C3"
+        },
+        {
+          id: "T1", wave: "W1", slot: "Agent A · 工具", status: "next", name: "天气工具",
+          goal: "查询城市未来几天天气，失败时返回 ToolResult 错误而不是抛异常。",
+          input: "city、日期范围",
+          output: "DailyWeather 列表：日期、天气、最高/最低温、来源",
+          files: "tools/weather.py、tests/unit/test_weather.py",
+          accept: "真实调用成功一次；mock 覆盖超时与空结果；不抛未捕获异常",
+          deps: "C2"
+        },
+        {
+          id: "T2", wave: "W1", slot: "Agent A · 工具", status: "next", name: "景点工具",
+          goal: "按城市和偏好返回候选景点，带坐标与开放信息，供后续排程。",
+          input: "city、关键词/偏好、数量上限",
+          output: "POI 列表：名称、地址、经纬度、类别、来源",
+          files: "tools/poi.py、tests/unit/test_poi.py",
+          accept: "结果去重；坐标缺失时标记而不是编造；分页可控",
+          deps: "C2"
+        },
+        {
+          id: "T3", wave: "W1", slot: "Agent A · 工具", status: "next", name: "路线工具",
+          goal: "算两点之间的交通方式和耗时，供校验器判断一天排得下排不下。",
+          input: "起点、终点、方式",
+          output: "距离、耗时、方式、来源",
+          files: "tools/route.py、tests/unit/test_route.py",
+          accept: "同城短途/跨区两种 mock 正确；超时降级为估算并标记",
+          deps: "C2"
+        },
+        {
+          id: "T4", wave: "W1", slot: "Agent A · 工具", status: "next", name: "注册表与执行器",
+          goal: "并发调用多个工具，单工具超时不阻塞其他工具，并记录调用日志。",
+          input: "工具列表 + 调用计划",
+          output: "dict[tool_name, ToolResult]、总耗时、失败清单",
+          files: "tools/registry.py、tests/unit/test_registry.py",
+          accept: "一个工具超时，其余结果仍返回；总耗时小于串行之和",
+          deps: "T1、T2、T3"
+        },
+        {
+          id: "P1", wave: "W1", slot: "Agent B · 规划", status: "next", name: "预算计算器",
+          goal: "钱必须由代码算，不能让模型算。这是最容易出错也最容易被面试追问的点。",
+          input: "门票、餐饮、住宿、交通条目",
+          output: "分类小计 + 总计 + 是否超预算",
+          files: "domain/budget.py、tests/unit/test_budget.py",
+          accept: "边界用例：0 元景点、跨晚住宿、超预算判定；纯函数无 IO",
+          deps: "C3"
+        },
+        {
+          id: "P2", wave: "W1", slot: "Agent B · 规划", status: "next", name: "行程校验器",
+          goal: "用确定性规则检查日期连续、天数一致、预算上限、每日密度、时间冲突。",
+          input: "TripPlan + TravelRequest",
+          output: "Issue 列表：级别、字段路径、原因、修复建议",
+          files: "domain/validators.py、tests/unit/test_validators.py",
+          accept: "至少 8 条规则，每条一个反例；不调用模型即可复现",
+          deps: "C3"
+        },
+        {
+          id: "X1", wave: "W1", slot: "Agent C · 上下文", status: "next", name: "上下文构建器",
+          goal: "在 token 预算内挑选高价值信息，超限时压缩而不是直接截断。",
+          input: "用户问题、摘要、偏好、工具结果",
+          output: "结构化上下文文本 + 使用量统计",
+          files: "services/context.py、tests/unit/test_context.py",
+          accept: "超预算时保留硬约束；token 估算有测试；输出分区稳定",
+          deps: "C4"
+        },
+        {
+          id: "X2", wave: "W1", slot: "Agent C · 上下文", status: "next", name: "滚动摘要",
+          goal: "对话变长时压缩早期内容，但必须保留目的地、预算、硬性偏好。",
+          input: "历史消息",
+          output: "摘要 + 必须保留的约束清单",
+          files: "services/summary.py、tests/unit/test_summary.py",
+          accept: "30 轮模拟对话后关键约束仍在；摘要长度有上限",
+          deps: "C4"
+        },
+        {
+          id: "X3", wave: "W1", slot: "Agent C · 上下文", status: "next", name: "长期偏好档案",
+          goal: "记住跨会话偏好（如不吃辣、喜欢自然风景），先做接口后接数据库。",
+          input: "用户 id、偏好更新",
+          output: "Profile 读写协议 + 内存实现",
+          files: "services/profile.py、tests/unit/test_profile.py",
+          accept: "读写往返一致；接口可替换为 MySQL 实现而不改调用方",
+          deps: "C4"
+        },
+        {
+          id: "Q1", wave: "W1", slot: "Agent D · 质量", status: "next", name: "假数据提供器",
+          goal: "让 A/B/C 三条线都能离线测试，不必等真实 API 和模型。",
+          input: "C2 的 ToolResult 契约",
+          output: "FakeWeather / FakePOI / FakeRoute / FakeLLM",
+          files: "tests/support/providers.py",
+          accept: "可注入成功、超时、空结果三种行为；所有单测用它",
+          deps: "C2"
+        },
+        {
+          id: "Q2", wave: "W1", slot: "Agent D · 质量", status: "next", name: "指标记录器",
+          goal: "记录每个节点耗时、工具调用、token 用量，为后续评估和简历提供证据。",
+          input: "节点名、耗时、调用结果",
+          output: "结构化 run record（JSON 行）",
+          files: "observability/metrics.py、tests/unit/test_metrics.py",
+          accept: "一次 run 能导出完整记录；字段稳定可聚合",
+          deps: "C4"
+        },
+        {
+          id: "G1", wave: "W2", slot: "Agent A · 工具", status: "later", name: "生成行程节点",
+          goal: "把工具结果和上下文交给模型，产出符合 TripPlan 的行程。",
+          input: "TravelRequest、tool_results、context",
+          output: "TripPlan",
+          files: "graph/nodes/plan.py、tests/unit/test_plan_node.py",
+          accept: "结构化输出通过 Pydantic；字段缺失时进入修复而不是返回半成品",
+          deps: "T4、P2、X1"
+        },
+        {
+          id: "G2", wave: "W2", slot: "Agent A · 工具", status: "later", name: "校验修复循环",
+          goal: "校验失败时把具体错误回喂模型重生成，最多两次，仍失败就明确报错。",
+          input: "Issue 列表",
+          output: "修复后的 TripPlan 或失败原因",
+          files: "graph/nodes/plan.py、tests/unit/test_repair.py",
+          accept: "第一次失败第二次成功；连续两次失败给出可读原因，不生成假行程",
+          deps: "G1、P2"
+        },
+        {
+          id: "R1", wave: "W2", slot: "Agent B · 规划", status: "later", name: "意图路由",
+          goal: "判断这轮是新建行程、修改行程、追问，还是回答上一轮澄清。",
+          input: "用户消息、当前 plan 是否存在",
+          output: "intent 枚举 + 置信依据",
+          files: "graph/nodes/route.py、tests/unit/test_route.py",
+          accept: "四类意图各有正反例；无法判断时追问而不是猜",
+          deps: "C4"
+        },
+        {
+          id: "R2", wave: "W2", slot: "Agent B · 规划", status: "later", name: "影响范围分析",
+          goal: "判断这次修改影响哪几天、是否影响预算和交通，避免整单重排。",
+          input: "旧计划、修改指令",
+          output: "affected_days、reason、是否需要重算预算",
+          files: "graph/nodes/replan.py、tests/unit/test_scope.py",
+          accept: "改第 2 天只标记第 2 天；“整体换风格”标记全部",
+          deps: "R1、C3"
+        },
+        {
+          id: "R3", wave: "W2", slot: "Agent B · 规划", status: "later", name: "局部重规划与合并",
+          goal: "只重算受影响的天，其余原样保留，再重算预算并升版本。",
+          input: "旧计划 + 受影响天",
+          output: "新 TripPlan、diff、新 plan_version",
+          files: "graph/nodes/replan.py、tests/unit/test_merge.py",
+          accept: "未受影响天的内容逐字段不变；预算随修改更新；版本递增",
+          deps: "R2、P1"
+        },
+        {
+          id: "X4", wave: "W2", slot: "Agent C · 上下文", status: "later", name: "城市攻略检索",
+          goal: "把本地城市攻略做成可检索知识，回答“开放时间/交通建议”时有依据。",
+          input: "Markdown 攻略文档",
+          output: "带来源的片段列表",
+          files: "services/rag.py、data/knowledge/、tests/unit/test_rag.py",
+          accept: "检索结果带文档名与片段位置；无命中时明确说没有依据",
+          deps: "X1"
+        },
+        {
+          id: "S1", wave: "W3", slot: "Agent E · 服务", status: "later", name: "FastAPI 接口",
+          goal: "把图包成 HTTP 服务：建行程、继续对话、查行程。",
+          input: "已稳定的图与 Pydantic 契约",
+          output: "POST /trips、POST /trips/{id}/messages、GET /trips/{id}",
+          files: "api/app.py、api/routes/",
+          accept: "OpenAPI 可访问；非法输入返回 422；图依赖可注入 mock",
+          deps: "R3、G2"
+        },
+        {
+          id: "S2", wave: "W3", slot: "Agent E · 服务", status: "later", name: "SSE 事件流",
+          goal: "把真实节点进度推给前端，而不是前端定时器假装进度。",
+          input: "graph.stream 事件",
+          output: "node_start / node_end / token / error / done 五类事件",
+          files: "api/events.py、tests/integration/test_sse.py",
+          accept: "事件顺序与节点执行一致；客户端断开不泄漏连接",
+          deps: "S1"
+        },
+        {
+          id: "S3", wave: "W3", slot: "Agent E · 服务", status: "later", name: "最小交互界面",
+          goal: "能看见节点进度、按天编辑、触发重规划即可，不做设计系统。",
+          input: "S2 事件流",
+          output: "单页客户端或增强 CLI",
+          files: "web/ 或 cli.py",
+          accept: "改第 2 天后只有第 2 天变化，界面可见",
+          deps: "S2"
+        },
+        {
+          id: "D1", wave: "W3", slot: "Agent F · 数据", status: "later", name: "MySQL 持久化",
+          goal: "保存用户、会话、消息、行程与版本，支持查历史。",
+          input: "C3 的 plan 模型",
+          output: "表结构 + 仓储层 + 迁移脚本",
+          files: "repositories/、deploy/schema.sql",
+          accept: "保存后能按 id 读回；重复保存不产生重复行",
+          deps: "C3"
+        },
+        {
+          id: "D2", wave: "W3", slot: "Agent F · 数据", status: "later", name: "Checkpoint 与恢复",
+          goal: "进程中断后能从中断节点继续，而不是从头再跑一遍。",
+          input: "thread_id、图状态",
+          output: "checkpointer 配置 + 恢复接口",
+          files: "graph/checkpoint.py、tests/integration/test_resume.py",
+          accept: "杀掉进程后恢复，已完成节点不重复执行",
+          deps: "S1"
+        },
+        {
+          id: "V1", wave: "W4", slot: "集成 Agent", status: "later", name: "端到端与评估",
+          goal: "用固定场景集验证结构、预算与“局部性”，产出可复现指标。",
+          input: "全部能力",
+          output: "场景集 + 评估报告 + 指标表",
+          files: "tests/e2e/、docs/evaluation.md",
+          accept: "20+ 场景可重复跑；失败用例有明确归因",
+          deps: "S3、D2"
+        },
+        {
+          id: "V2", wave: "W4", slot: "集成 Agent", status: "later", name: "Docker Compose",
+          goal: "一条命令起服务与依赖，保证别人能复现。",
+          input: "S1、D1",
+          output: "compose 文件 + 环境说明",
+          files: "deploy/docker-compose.yml",
+          accept: "干净环境 compose up 后健康检查通过",
+          deps: "S1、D1"
+        },
+        {
+          id: "V3", wave: "W4", slot: "集成 Agent", status: "later", name: "文档与简历映射",
+          goal: "每条技术声明都能指向代码、测试或设计说明，不写没做过的。",
+          input: "全部实现与测试",
+          output: "架构文档 + 技术点对照表",
+          files: "docs/",
+          accept: "每条声明有可点击的代码或测试证据",
+          deps: "V1"
+        }
+      ];
+
+      const WAVES = [
+        { id: "W0", name: "契约冻结", note: "串行 · 1 个 Agent · 其余人等它" },
+        { id: "W1", name: "并行冲刺", note: "4 个 Agent 同时开工 · 只碰各自目录" },
+        { id: "W2", name: "生成与重规划", note: "3 个 Agent · 依赖 W1 产物" },
+        { id: "W3", name: "服务与数据", note: "3 个 Agent · 接口冻结后可并行" },
+        { id: "W4", name: "收敛交付", note: "串行 · 集成、评估、文档" }
+      ];
+
+      const SLOT_ORDER = ["集成 Agent", "Agent A · 工具", "Agent B · 规划", "Agent C · 上下文", "Agent D · 质量", "Agent E · 服务", "Agent F · 数据"];
+      const SLOT_DIRS = {
+        "集成 Agent": "graph/builder.py、graph/state.py、domain/tools.py、domain/plan.py",
+        "Agent A · 工具": "tools/、graph/nodes/plan.py",
+        "Agent B · 规划": "domain/budget.py、domain/validators.py、graph/nodes/route.py、graph/nodes/replan.py",
+        "Agent C · 上下文": "services/context.py、summary.py、profile.py、rag.py",
+        "Agent D · 质量": "tests/support/、observability/",
+        "Agent E · 服务": "api/、web/",
+        "Agent F · 数据": "repositories/、graph/checkpoint.py、deploy/schema.sql"
+      };
+      const WAVE_ORDER = new Map(WAVES.map((w, i) => [w.id, i]));
+
+      const byId = new Map(MODULES.map(m => [m.id, m]));
+      const waveView = document.getElementById("rm-wave-view");
+      const agentView = document.getElementById("rm-agent-view");
+      const detail = document.getElementById("rm-detail");
+
+      function chip(module, label) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn viz-tile chip";
+        b.dataset.id = module.id;
+        b.setAttribute("aria-pressed", "false");
+        const dot = document.createElement("i");
+        dot.className = "dot " + module.status;
+        dot.setAttribute("aria-hidden", "true");
+        b.appendChild(dot);
+        b.appendChild(document.createTextNode(label || module.name));
+        return b;
+      }
+
+      function groupBy(items, key) {
+        const map = new Map();
+        items.forEach(item => {
+          const k = item[key];
+          if (!map.has(k)) map.set(k, []);
+          map.get(k).push(item);
+        });
+        return map;
+      }
+
+      WAVES.forEach(wave => {
+        const modules = MODULES.filter(m => m.wave === wave.id);
+        const row = document.createElement("div");
+        row.className = "wave";
+
+        const label = document.createElement("div");
+        label.innerHTML =
+          '<div class="wave-id"></div><div class="wave-name"></div><div class="wave-note"></div>';
+        label.querySelector(".wave-id").textContent = wave.id;
+        label.querySelector(".wave-name").textContent = wave.name;
+        label.querySelector(".wave-note").textContent = wave.note;
+
+        const body = document.createElement("div");
+        body.className = "wave-body";
+        const groups = groupBy(modules, "slot");
+        SLOT_ORDER.forEach(slot => {
+          if (!groups.has(slot)) return;
+          const group = document.createElement("div");
+          group.className = "lane-group";
+          const name = document.createElement("div");
+          name.className = "lane-name";
+          name.textContent = slot;
+          const chips = document.createElement("div");
+          chips.className = "chips";
+          groups.get(slot).forEach(m => chips.appendChild(chip(m)));
+          group.append(name, chips);
+          body.appendChild(group);
+        });
+
+        row.append(label, body);
+        waveView.appendChild(row);
+      });
+
+      SLOT_ORDER.forEach(slot => {
+        const modules = MODULES
+          .filter(m => m.slot === slot)
+          .sort((a, b) => WAVE_ORDER.get(a.wave) - WAVE_ORDER.get(b.wave));
+        if (!modules.length) return;
+
+        const row = document.createElement("div");
+        row.className = "wave";
+
+        const label = document.createElement("div");
+        label.innerHTML = '<div class="wave-name"></div>';
+        label.querySelector(".wave-name").textContent = slot;
+
+        const body = document.createElement("div");
+        body.className = "wave-body";
+        const group = document.createElement("div");
+        group.className = "lane-group";
+        const dir = document.createElement("div");
+        dir.className = "lane-name detail-mono";
+        dir.textContent = SLOT_DIRS[slot] || "";
+        const chips = document.createElement("div");
+        chips.className = "chips";
+        modules.forEach(m => chips.appendChild(chip(m, m.wave + " · " + m.name)));
+        group.append(dir, chips);
+        body.appendChild(group);
+
+        row.append(label, body);
+        agentView.appendChild(row);
+      });
+
+      function row(key, value, mono) {
+        const wrap = document.createElement("div");
+        wrap.className = "detail-row";
+        const k = document.createElement("div");
+        k.className = "detail-key";
+        k.textContent = key;
+        const v = document.createElement("div");
+        if (mono) v.className = "detail-mono";
+        v.textContent = value;
+        wrap.append(k, v);
+        return wrap;
+      }
+
+      const STATUS_LABEL = { done: "已完成", next: "下一批", later: "后续" };
+
+      function showDetail(id) {
+        const m = byId.get(id);
+        if (!m) return;
+        detail.replaceChildren();
+        const head = document.createElement("div");
+        const h = document.createElement("h3");
+        h.textContent = m.name;
+        const meta = document.createElement("div");
+        meta.className = "text-small";
+        meta.style.color = "var(--muted-foreground)";
+        meta.textContent = m.wave + " · " + m.slot + " · " + STATUS_LABEL[m.status];
+        head.append(h, meta);
+        detail.appendChild(head);
+        detail.append(
+          row("目标", m.goal),
+          row("输入", m.input),
+          row("输出", m.output),
+          row("独占文件", m.files, true),
+          row("验收", m.accept),
+          row("依赖", m.deps)
+        );
+
+        root.querySelectorAll(".chip").forEach(b => {
+          b.setAttribute("aria-pressed", String(b.dataset.id === id));
+        });
+      }
+
+      function showPlaceholder() {
+        detail.replaceChildren();
+        const h = document.createElement("h3");
+        h.textContent = "先做 W0，再并行";
+        const p1 = document.createElement("p");
+        p1.textContent = "W0 会把共享文件切开、把契约冻结。没有这一步，多个 Agent 会同时改 graph/nodes.py、state.py 和 builder.py，冲突比进度快。";
+        const p2 = document.createElement("p");
+        p2.textContent = "点任意模块，可以看它的输入输出契约、独占文件和验收标准——这就是交给 Agent 的完整任务包。";
+        p2.style.color = "var(--muted-foreground)";
+        detail.append(h, p1, p2);
+      }
+
+      root.addEventListener("click", event => {
+        const btn = event.target.closest(".chip");
+        if (!btn || !root.contains(btn)) return;
+        showDetail(btn.dataset.id);
+      });
+
+      showPlaceholder();
+    })();
+  </script>
+</div>
