@@ -8,6 +8,14 @@ W4 在此基础上补齐本地安全边界：
 
 > 登录鉴权 → HTTPS 会话 → 云端/本地模型切换 → 行程数据仍落 MySQL
 
+W5 开始收敛交付：
+
+> 26 个固定场景 → 真实服务链路 → 结构/预算/局部性断言 → 可复现报告
+>
+> Docker Compose 一条命令启动应用与 MySQL → 健康检查通过 → 数据卷持久化
+>
+> README 技术声明 → 架构说明 → 代码/测试证据逐条对照
+
 ## 当前能力
 
 - `LangGraph` 管理需求解析、工具查询、行程生成、校验重试、意图路由、影响范围与局部重规划。
@@ -21,6 +29,10 @@ W4 在此基础上补齐本地安全边界：
 - 单用户登录：scrypt 密码哈希、签名会话 Cookie、登录失败限流、退出登录。
 - 本地 HTTPS：自签证书、Secure Cookie、HSTS 与 CSP 等安全响应头。
 - 云端模型：OpenAI 兼容协议，内置 OpenAI / DeepSeek / Moonshot / 通义（DashScope）预设。
+- 端到端评估：26 个固定场景覆盖需求理解、计划质量、多轮对话与故障恢复；
+  默认离线执行，产出 Markdown/JSON 报告。
+- Docker Compose：应用与 MySQL 一条命令启动，应用仅绑定 `127.0.0.1:8010`，
+  MySQL 不暴露宿主端口，Checkpoint 与登录凭据保存在持久卷。
 
 ## 架构
 
@@ -49,6 +61,8 @@ MySQL（SQLAlchemy 2 + Alembic）
 - SQL 仓储：`src/travel_agent/persistence/repository.py`
 - Alembic：`migrations/`，手工建库脚本：`deploy/schema.sql`
 - 前端：`web/`，Swiper 本地 vendored 在 `web/vendor/swiper/`
+- 评估场景：`src/travel_agent/evaluation/`，测试入口：`tests/e2e/`
+- 容器部署：`deploy/docker-compose.yml`、`deploy/Dockerfile`、`deploy/schema.sql`
 - MySQL 便携版：`D:\Codex\mysql`
 - Checkpoint：`D:\Codex\travel-agent\checkpoints.sqlite`
 - 验收截图：`D:\Codex\travel-agent\screenshots`
@@ -60,6 +74,7 @@ MySQL（SQLAlchemy 2 + Alembic）
 - `uv`
 - Ollama，以及 `qwen3:8b`
 - MySQL 8.4 便携 ZIP（已解压到 `D:\Codex\mysql`；需要 VC++ 2015–2022 x64 运行库）
+- 可选：Docker Desktop（使用容器部署时需要，Linux 容器模式）
 
 所有临时文件、缓存和运行数据默认写入 D 盘：
 
@@ -135,6 +150,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\mysql_stop.ps1
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\db_upgrade.ps1
 ```
+
+### Docker Compose 一键启动
+
+不依赖本机 Python、`uv` 或便携 MySQL：
+
+```powershell
+docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml ps
+Invoke-RestMethod http://127.0.0.1:8010/health
+```
+
+首次启动会自动生成登录密码，读取方式：
+
+```powershell
+docker compose -f deploy/docker-compose.yml exec app cat /data/docker-password.txt
+```
+
+默认用户名为 `traveler`，网页入口 <http://127.0.0.1:8010/login>。
+停止用 `docker compose -f deploy/docker-compose.yml down`（保留数据卷）；
+`down -v` 会清空 MySQL 与 Checkpoint。完整说明见 `docs/deployment.md`。
 
 ## 运行服务
 
@@ -213,7 +248,7 @@ uv run pytest -q
 uv run python -m compileall -q src tests scripts
 ```
 
-默认 210 项测试；MySQL 契约测试需要显式开关：
+默认 215 项 pytest 测试；其中评估模块含 26 个场景、437 条断言。MySQL 契约测试需要显式开关：
 
 ```powershell
 $line = Get-Content .env | Where-Object { $_ -like "DATABASE_URL=*" } | Select-Object -First 1
@@ -227,6 +262,16 @@ uv run pytest tests/integration/test_mysql_store.py -q
 uv run python scripts/mysql_smoke.py
 ```
 
+离线端到端评估：
+
+```powershell
+uv run python scripts\evaluate.py --label w5-v1
+```
+
+报告默认写入 `D:\Codex\travel-agent\evaluations\<时间戳>-<标签>\`，
+包含 `report.md` 与 `report.json`。评估使用脚本化模型与固定日期，
+不访问网络、MySQL 或真实模型；方法与场景见 `docs/evaluation.md`。
+
 自动测试使用 Fake LLM 与 Mock HTTP，不访问网络；认证测试覆盖登录成功/失败、限流、Cookie 属性、退出登录与安全响应头。真实端到端使用本机 Ollama，完整生成通常 20–60 秒。
 
 ## 已知边界
@@ -239,9 +284,16 @@ uv run python scripts/mysql_smoke.py
 - 高德 Key 可选；无 Key 时使用内置景点快照，结果中的 `source` 会注明来源。
 - 模型输出未匹配景点证据时，计划会降级为 `degraded` 并在预算页显示警告，不会伪造证据。
 - 路线仍是距离估算，不是导航级路径规划。
-- 本轮不包含 Docker、PyInstaller、RAG/X4、真实支付与公网多用户部署。
+- Docker Compose 面向本地单机演示：应用仅绑定 `127.0.0.1:8010`，容器内为 HTTP；
+  公网部署仍需反向代理、域名与 CA 证书。
+- 本轮不包含 PyInstaller、RAG/X4、真实支付与公网多用户部署。
+- 评估覆盖编排与业务规则，不代表真实模型的语言理解质量；真实模型仍需人工抽样。
 
 ## 学习与路线
 
 - 逐阶段复盘：`docs/learning-log.md`
+- 端到端评估：`docs/evaluation.md`
+- 架构说明：`docs/architecture.md`
+- 技术声明证据：`docs/evidence-map.md`
+- 容器部署：`docs/deployment.md`
 - 模块路线：`docs/roadmap.html`

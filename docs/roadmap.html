@@ -365,7 +365,7 @@
           deps: "S1"
         },
         {
-          id: "V1", wave: "W5", slot: "集成 Agent", status: "later", name: "端到端与评估",
+          id: "V1", wave: "W5", slot: "集成 Agent", status: "done", name: "端到端与评估",
           goal: "用固定场景集验证结构、预算与“局部性”，产出可复现指标。",
           input: "全部能力",
           output: "场景集 + 评估报告 + 指标表",
@@ -374,20 +374,20 @@
           deps: "S3、D2"
         },
         {
-          id: "V2", wave: "W5", slot: "集成 Agent", status: "later", name: "Docker Compose",
+          id: "V2", wave: "W5", slot: "集成 Agent", status: "done", name: "Docker Compose",
           goal: "一条命令起服务与依赖，保证别人能复现。",
           input: "S1、D1",
-          output: "compose 文件 + 环境说明",
-          files: "deploy/docker-compose.yml",
-          accept: "干净环境 compose up 后健康检查通过",
+          output: "compose 文件 + 环境说明 + 部署文档",
+          files: "deploy/、docs/deployment.md",
+          accept: "干净环境 compose up 后健康检查通过；重启后数据与登录凭据保留",
           deps: "S1、D1"
         },
         {
-          id: "V3", wave: "W5", slot: "集成 Agent", status: "later", name: "文档与简历映射",
+          id: "V3", wave: "W5", slot: "集成 Agent", status: "done", name: "文档与简历映射",
           goal: "每条技术声明都能指向代码、测试或设计说明，不写没做过的。",
           input: "全部实现与测试",
-          output: "架构文档 + 技术点对照表",
-          files: "docs/",
+          output: "架构文档 + 技术点证据表",
+          files: "docs/architecture.md、docs/evidence-map.md",
           accept: "每条声明有可点击的代码或测试证据",
           deps: "V1"
         }
