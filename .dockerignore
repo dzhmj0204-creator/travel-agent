@@ -1,0 +1,13 @@
+.git
+.venv
+.pytest_cache
+__pycache__
+*.py[cod]
+*.log
+.env
+.env.*
+deploy/.env.docker
+docs
+tests
+scripts
+screenshots

@@ -1,5 +1,6 @@
 .venv/
 .env
+deploy/.env.docker
 __pycache__/
 *.py[cod]
 .pytest_cache/
