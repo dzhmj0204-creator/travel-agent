@@ -139,6 +139,36 @@ def test_health_does_not_call_model() -> None:
         assert llm.calls == []
 
 
+def test_question_keeps_planned_status_and_plan_version() -> None:
+    client, _ = _client(
+        [
+            REQUEST,
+            itinerary(),
+            {"intent": "question", "reason": "用户询问天气"},
+            {"answer": "第 2 天多云，建议带伞。"},
+        ]
+    )
+    with client:
+        created = client.post(
+            "/trips",
+            json={"text": "12月2日去杭州三天，预算两千"},
+        ).json()
+        planned = _wait_for(client, created["trip_id"], {"planned"})
+        version_before = planned["plan_version"]
+
+        response = client.post(
+            f"/trips/{created['trip_id']}/messages",
+            json={"text": "第2天天气怎么样？"},
+        )
+        assert response.status_code == 202
+        answered = _wait_for(client, created["trip_id"], {"planned"})
+
+        assert answered["status"] == "planned"
+        assert answered["plan_version"] == version_before
+        assert answered["plan"] == planned["plan"]
+        assert answered["messages"][-1]["content"] == "第 2 天多云，建议带伞。"
+
+
 class BlockingGraph:
     def __init__(self, release: threading.Event) -> None:
         self.release = release

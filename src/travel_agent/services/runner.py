@@ -73,6 +73,7 @@ class TripRunner:
         run.started_at = run.started_at or utcnow()
         self.store.save_run(run)
         trip = self.store.get_trip(run.trip_id)
+        previous_trip_status = trip.status if trip is not None else "queued"
         if trip is not None:
             trip.status = "running"
             self.store.save_trip(trip)
@@ -87,7 +88,13 @@ class TripRunner:
                 result = graph.invoke(payload, config)
             if not isinstance(result, dict):
                 raise RuntimeError("图没有返回可序列化状态")
-            self._complete(run, result, metrics, sink)
+            self._complete(
+                run,
+                result,
+                metrics,
+                sink,
+                previous_trip_status=previous_trip_status,
+            )
         except Exception as exc:  # noqa: BLE001 - 后台运行必须收敛所有失败
             self._fail(run, exc, type(exc).__name__)
         finally:
@@ -99,6 +106,8 @@ class TripRunner:
         state: dict[str, Any],
         metrics: RunMetrics,
         sink: ChannelEventSink,
+        *,
+        previous_trip_status: str,
     ) -> None:
         sink.flush_tokens("generate_itinerary")
         sink.flush_tokens("replan_days")
@@ -107,7 +116,6 @@ class TripRunner:
             raise RuntimeError(f"行程 {run.trip_id} 不存在")
 
         outcome = _outcome(state)
-        previous_status = trip.status
         plan = state.get("plan") or trip.plan
         plan_version = int(state.get("plan_version") or trip.plan_version)
         changed_days = list(state.get("changed_days") or [])
@@ -122,7 +130,7 @@ class TripRunner:
             )
             plan_version = int(plan.get("plan_version", plan_version))
 
-        trip.status = _trip_status(outcome, previous_status)
+        trip.status = _trip_status(outcome, previous_trip_status)
         trip.request = request
         trip.draft = state.get("draft") or trip.draft
         trip.plan = plan
@@ -234,9 +242,7 @@ def _outcome(state: dict[str, Any]) -> str:
 def _trip_status(outcome: str, previous: str) -> str:
     if outcome in {"planned", "degraded", "needs_clarification", "failed"}:
         return outcome
-    if outcome == "answered":
-        return previous if previous in {"planned", "degraded"} else "ready"
-    if outcome == "new_trip_suggested":
+    if outcome in {"answered", "new_trip_suggested", "ready"}:
         return previous if previous in {"planned", "degraded"} else "ready"
     return "ready"
 
