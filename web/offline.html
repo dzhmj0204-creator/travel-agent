@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c3f3c" />
+    <title>暂时离线 · 行页</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --deep: #0c3f3c;
+        --mist: #edf5f0;
+        --paper: #f8fbf7;
+        --muted: #5d726c;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 28px;
+        background: radial-gradient(circle at 20% 10%, #dcece3 0, var(--mist) 45%, #e7f1ea 100%);
+        color: var(--deep);
+        font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+      main {
+        width: min(420px, 100%);
+        padding: 34px 30px;
+        border: 1px solid rgba(12, 63, 60, 0.12);
+        border-radius: 22px;
+        background: var(--paper);
+        box-shadow: 0 24px 60px rgba(12, 63, 60, 0.12);
+      }
+      .mark {
+        width: 44px;
+        height: 44px;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--deep);
+        color: #fff;
+        font-size: 20px;
+      }
+      p {
+        margin: 18px 0 0;
+        color: var(--muted);
+        line-height: 1.8;
+      }
+      a {
+        display: inline-block;
+        margin-top: 24px;
+        padding: 12px 20px;
+        border-radius: 999px;
+        background: var(--deep);
+        color: #fff;
+        text-decoration: none;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mark" aria-hidden="true">页</div>
+      <h1>网络暂时断了</h1>
+      <p>行程已经保存在服务器上。恢复网络后重新打开，行页会继续显示最近一次确认的版本。</p>
+      <a href="/">重新连接</a>
+    </main>
+  </body>
+</html>

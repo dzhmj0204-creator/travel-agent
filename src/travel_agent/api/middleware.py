@@ -7,7 +7,14 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
-PUBLIC_PATHS = {"/login", "/auth/login", "/health", "/favicon.ico"}
+PUBLIC_PATHS = {
+    "/login",
+    "/auth/login",
+    "/health",
+    "/favicon.ico",
+    "/manifest.webmanifest",
+    "/sw.js",
+}
 PUBLIC_PREFIXES = ("/static/",)
 JSON_PATH_PREFIXES = ("/trips", "/docs", "/redoc", "/openapi.json")
 
@@ -20,9 +27,11 @@ CONTENT_SECURITY_POLICY = (
     "form-action 'self'; "
     "frame-ancestors 'none'; "
     "img-src 'self' data:; "
+    "manifest-src 'self'; "
     "object-src 'none'; "
     "script-src 'self'; "
-    "style-src 'self' 'unsafe-inline'"
+    "style-src 'self' 'unsafe-inline'; "
+    "worker-src 'self'"
 )
 
 

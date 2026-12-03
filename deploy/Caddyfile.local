@@ -1,0 +1,22 @@
+{
+	admin off
+}
+
+# 本机验收：使用 Caddy 内部 CA，浏览器会提示证书不受信任。
+https://localhost {
+	tls internal
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	@sse path /trips/*/events
+	reverse_proxy @sse app:8010 {
+		flush_interval -1
+	}
+
+	reverse_proxy app:8010
+}

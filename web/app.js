@@ -280,7 +280,7 @@
     return slide("landing", `
       <div class="slide-inner">
         <div class="landing">
-          <div>
+          <div class="landing-copy">
             <p class="eyebrow">A SLOW TRAVEL NOTEBOOK</p>
             <h1 class="hero-title">把想去的地方，<br />过成<em>几天</em>。</h1>
             <p class="hero-copy">
@@ -294,7 +294,14 @@
               <span>按天重排</span>
             </div>
           </div>
-          <div>
+          <div class="landing-visual">
+            <figure class="landing-photo">
+              <img src="/static/assets/lake.jpg" alt="湖面、归舟与远山" />
+              <figcaption>
+                <span>湖蓝归舟</span>
+                <small>让出发的心情，先抵达一片有水的风景。</small>
+              </figcaption>
+            </figure>
             <form id="compose-form" class="compose-card">
               <span class="compose-stamp">行页<br />TRIP</span>
               <label class="field-label" for="compose-input">一句话说出你的旅行</label>
@@ -391,7 +398,7 @@
     return slide("cover", `
       <div class="slide-inner">
         <div class="cover-grid">
-          <div>
+          <div class="cover-copy">
             <p class="eyebrow">ITINERARY / ${esc(status)}</p>
             <h1 class="cover-city">${esc(title)}</h1>
             <p class="cover-sub">
@@ -413,7 +420,12 @@
             </div>
             <div class="cover-actions">${actions.join("")}</div>
           </div>
-          <div>
+          <div class="cover-visual">
+            <img src="/static/assets/lake.jpg" alt="湖面、归舟与远山" />
+            <div class="cover-photo-caption">
+              <span>${esc(title)} · ${days ? `${days} 天` : "等待出发"}</span>
+              <small>TRAVEL NOTES / ${esc(String(trip.plan_version || 0).padStart(2, "0"))}</small>
+            </div>
             <div class="cover-stamp">TRAVEL<br />NOTES<br />${esc(String(trip.plan_version || 0).padStart(2, "0"))}</div>
           </div>
         </div>
@@ -533,6 +545,10 @@
             ${weather ? `<span class="weather-chip">${esc(weather.condition)} · ${esc(weather.temp_low_c)}–${esc(weather.temp_high_c)}℃</span>` : ""}
           </aside>
           <div class="day-main">
+            <div class="day-visual" aria-hidden="true">
+              <img src="${index % 2 === 0 ? "/static/assets/lake.jpg" : "/static/assets/temple.jpg"}" alt="" loading="lazy" />
+              <span>${esc(city)} · DAY ${String(index + 1).padStart(2, "0")}</span>
+            </div>
             <div class="day-head">
               <div>
                 <p class="eyebrow">DAY ${String(index + 1).padStart(2, "0")} / ${String(state.trip.plan?.days?.length || 0).padStart(2, "0")}</p>
@@ -574,10 +590,10 @@
     const days = plan.days || [];
     const total = budget.total_yuan || 1;
     const rows = [
-      ["门票", budget.attractions_yuan, "var(--terracotta)"],
+      ["门票", budget.attractions_yuan, "var(--coral)"],
       ["餐饮", budget.meals_yuan, "var(--gold)"],
-      ["住宿", budget.hotels_yuan, "var(--sage)"],
-      ["交通", budget.transport_yuan, "#7b6e8f"]
+      ["住宿", budget.hotels_yuan, "var(--lake)"],
+      ["交通", budget.transport_yuan, "var(--leaf)"]
     ];
     const versions = state.trip.plans || [];
     const warnings = state.trip.warnings || [];
@@ -1315,5 +1331,13 @@
       return window.CSS.escape(value);
     }
     return String(value).replace(/["\\]/g, "\\$&");
+  }
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("/sw.js").catch(() => {
+        // 离线能力不影响核心流程，注册失败时保持在线模式。
+      });
+    });
   }
 })();

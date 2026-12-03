@@ -1,13 +1,15 @@
 :root {
-  --paper: #f4ede0;
-  --paper-2: #fbf7ee;
-  --ink: #25211b;
-  --muted: #72685a;
-  --line: rgba(73, 60, 44, 0.18);
-  --terracotta: #bf5b3b;
-  --terracotta-deep: #9e4329;
-  --sage: #66785d;
-  --shadow: 0 28px 80px rgba(73, 52, 30, 0.16);
+  --paper: #edf5f0;
+  --paper-2: #f8fbf7;
+  --ink: #103a35;
+  --muted: #5d776f;
+  --line: rgba(16, 58, 53, 0.16);
+  --terracotta: #2f7f76;
+  --terracotta-deep: #1b5c55;
+  --sage: #5b8c6c;
+  --lake: #1e6f78;
+  --lake-deep: #0c3f3c;
+  --shadow: 0 30px 90px rgba(6, 36, 34, 0.34);
   --serif: "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
   --sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
 }
@@ -25,9 +27,8 @@ body {
 body {
   color: var(--ink);
   background:
-    radial-gradient(circle at 14% 18%, rgba(200, 154, 66, 0.16), transparent 34%),
-    radial-gradient(circle at 86% 80%, rgba(102, 120, 93, 0.15), transparent 36%),
-    var(--paper);
+    linear-gradient(115deg, rgba(7, 42, 40, 0.88), rgba(24, 92, 88, 0.45)),
+    url("/static/assets/lake.jpg") center / cover fixed;
   font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
 }
@@ -36,10 +37,10 @@ body {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  opacity: 0.36;
+  opacity: 0.2;
   background-image:
-    repeating-linear-gradient(0deg, rgba(80, 60, 38, 0.035) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(90deg, rgba(80, 60, 38, 0.028) 0 1px, transparent 1px 6px);
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.028) 0 1px, transparent 1px 6px);
 }
 
 .login-shell {
@@ -54,10 +55,12 @@ body {
   width: min(430px, 100%);
   padding: 44px 40px 34px;
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: 28px;
   background:
-    linear-gradient(160deg, rgba(255, 253, 246, 0.96), rgba(248, 241, 228, 0.92));
+    linear-gradient(160deg, rgba(250, 253, 249, 0.94), rgba(232, 244, 238, 0.9));
   box-shadow: var(--shadow);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   animation: rise 420ms ease both;
 }
 
@@ -66,9 +69,10 @@ body {
   width: 46px;
   height: 46px;
   margin-bottom: 18px;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(30, 111, 120, 0.24);
   border-radius: 50%;
-  color: var(--terracotta);
+  color: var(--lake);
+  background: rgba(255, 255, 255, 0.62);
   place-items: center;
 }
 
@@ -84,7 +88,7 @@ body {
 
 .login-eyebrow {
   margin: 0 0 6px;
-  color: var(--sage);
+  color: var(--lake);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.22em;
@@ -96,6 +100,7 @@ h1 {
   font-size: clamp(40px, 9vw, 56px);
   font-weight: 600;
   letter-spacing: 0.08em;
+  color: var(--lake-deep);
 }
 
 .login-subtitle {
@@ -112,7 +117,7 @@ h1 {
 .login-field {
   display: grid;
   gap: 7px;
-  color: var(--muted);
+  color: var(--lake-deep);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -122,8 +127,8 @@ h1 {
   width: 100%;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--paper-2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.74);
   color: var(--ink);
   font-size: 16px;
   letter-spacing: normal;
@@ -132,17 +137,17 @@ h1 {
 }
 
 .login-field input:focus-visible {
-  border-color: var(--terracotta);
-  box-shadow: 0 0 0 3px rgba(191, 91, 59, 0.16);
+  border-color: var(--lake);
+  box-shadow: 0 0 0 3px rgba(30, 111, 120, 0.16);
 }
 
 button {
   margin-top: 6px;
   padding: 13px 16px;
   border: 0;
-  border-radius: 10px;
-  background: var(--terracotta);
-  color: #fff8f0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--lake), var(--lake-deep));
+  color: #f7fcf8;
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -151,7 +156,7 @@ button {
 }
 
 button:hover {
-  background: var(--terracotta-deep);
+  background: linear-gradient(135deg, #2a8a80, #144c48);
 }
 
 button:active {
@@ -164,17 +169,17 @@ button:disabled {
 }
 
 button:focus-visible {
-  outline: 2px solid var(--sage);
+  outline: 2px solid var(--lake);
   outline-offset: 3px;
 }
 
 .login-error {
   margin: 0;
   padding: 10px 12px;
-  border-left: 3px solid var(--terracotta);
+  border-left: 3px solid #d77a57;
   border-radius: 4px;
-  background: rgba(191, 91, 59, 0.1);
-  color: var(--terracotta-deep);
+  background: rgba(215, 122, 87, 0.1);
+  color: #a34f33;
   font-size: 13px;
   line-height: 1.5;
 }
@@ -189,7 +194,7 @@ button:focus-visible {
 .login-note code {
   padding: 1px 4px;
   border-radius: 4px;
-  background: rgba(73, 60, 44, 0.08);
+  background: rgba(30, 111, 120, 0.08);
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: 11px;
 }

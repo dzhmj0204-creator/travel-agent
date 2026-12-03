@@ -247,7 +247,7 @@ def create_app(
             session_cookie=resolved_settings.session_cookie_name,
             max_age=resolved_settings.session_max_age_seconds,
             same_site="lax",
-            https_only=resolved_settings.https_enabled,
+            https_only=resolved_settings.cookie_secure,
         )
     app.add_middleware(
         SecurityHeadersMiddleware,
@@ -308,6 +308,37 @@ def create_app(
                 content=_error_payload("LOGIN_NOT_READY", "登录页资源尚未生成"),
             )
         return FileResponse(login_path)
+
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    def web_manifest() -> Any:
+        manifest_path = web_dir / "manifest.webmanifest"
+        if not manifest_path.exists():
+            return JSONResponse(
+                status_code=404,
+                content=_error_payload("MANIFEST_NOT_FOUND", "应用清单不存在"),
+            )
+        return FileResponse(
+            manifest_path,
+            media_type="application/manifest+json",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    @app.get("/sw.js", include_in_schema=False)
+    def service_worker() -> Any:
+        worker_path = web_dir / "sw.js"
+        if not worker_path.exists():
+            return JSONResponse(
+                status_code=404,
+                content=_error_payload("SERVICE_WORKER_NOT_FOUND", "离线脚本不存在"),
+            )
+        return FileResponse(
+            worker_path,
+            media_type="application/javascript",
+            headers={
+                "Cache-Control": "no-cache",
+                "Service-Worker-Allowed": "/",
+            },
+        )
 
     @app.post("/auth/login", include_in_schema=False)
     async def login(request: Request) -> Any:

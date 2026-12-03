@@ -660,3 +660,109 @@ restart app 后密码不变、健康检查仍为 ok
 
 **架构文档要写边界和失败路径。** 只画正常流程的架构图没有决策价值；状态归属、
 降级语义、哪些东西不重试，才是维护时真正要看的部分。
+
+## UI-1 · 湖蓝绿视觉重构（2026-12-02）
+
+### 做了什么
+
+- 把米色纸张风换成湖水蓝、树叶绿和雾白；
+- 用用户提供的湖景与林间照片做主视觉，不再只靠文字和细线；
+- 首页改为“左文案 + 右湖景 + 叠放输入卡”；
+- 行程封面改为整幅照片，预算页改为深湖渐变回执卡；
+- 每日页加入照片横幅、玻璃景点卡和青绿日期栏；
+- 登录页改为全屏湖景 + 半透明登录卡；
+- 用 `430 × 932` 手机视口实际检查首页、预算页和每日页。
+
+### 这一阶段学到什么
+
+**照片不能只当背景，要参与构图。** 首页如果只是把照片铺在右边、表单另起一块，
+仍然像两个模块拼在一起；让输入卡压住照片下沿，画面才形成一个整体。
+
+**颜色要落到变量，而不是逐处替换。** 先把湖蓝、青绿、雾白、暖沙定义成 token，
+再改组件；否则下一次换主题会在几十个十六进制值里迷路。
+
+**静态资源必须处理缓存。** 只改 CSS 文件，浏览器仍可能用旧缓存；给
+`styles.css` 和 `app.js` 加版本参数后，实际截图才反映新样式。
+
+**移动端不能靠“应该会自适应”判断。** 把视口切到真实手机尺寸截图，才发现
+三列数据卡和照片说明需要单独压缩。
+
+## W6-V1 · PWA 与生产反向代理（2026-12-02）
+
+### 做了什么
+
+- 新增 `manifest.webmanifest`、根路径 `sw.js` 和离线页：
+  静态资源 cache-first，导航 network-first，`/trips` 等 API 不进入缓存；
+- 从湖景照片生成 192/512/maskable/Apple Touch 图标；
+- 新增生产 Compose：Caddy 监听 80/443，应用只在内部网络暴露 8010，
+  MySQL 不映射端口；
+- Caddy 对 `/trips/*/events` 关闭响应缓冲，保证 SSE 不被代理聚合；
+- 新增 `setup_prod_env.ps1`，一次生成域名、MySQL 随机密码、密码哈希和会话密钥；
+- 新增 `SESSION_COOKIE_SECURE`，让 TLS 在 Caddy 终止时仍能签发 Secure Cookie。
+
+### 问题 → 原因 → 修改 → 证据
+
+**1. Compose 把 scrypt 哈希里的 `$` 当成变量。**
+
+- 现象：本机登录正常，容器里永远 401；`docker compose config` 显示哈希被截断。
+- 原因：Compose 会对 `.env` 与 `env_file` 的值做变量插值，
+  `scrypt$16384$8$1$salt$hash` 被拆成多个“变量”。
+- 修改：拆成 `.env.prod`（参与插值）与 `.env.app`（应用密钥），
+  生成脚本把哈希里的 `$` 转义为 `$$`。
+- 证据：`docker compose config` 无变量告警；用生成的密码登录返回 200，
+  `Set-Cookie` 同时包含 `secure / httponly / samesite=lax`。
+
+**2. 反向代理后会话 Cookie 不再是 Secure。**
+
+- 现象：应用自身 `HTTPS_ENABLED=false`（TLS 由 Caddy 终止），
+  SessionMiddleware 因此不会加 `Secure`。
+- 原因：把“是否由本机 uvicorn 直接提供 HTTPS”和“浏览器到入口是否 HTTPS”混成了一个开关。
+- 修改：新增 `SESSION_COOKIE_SECURE`，默认沿用 `HTTPS_ENABLED`；
+  生产 Compose 显式设为 `true`。
+- 证据：`tests/integration/test_pwa.py::test_secure_cookie_can_be_enabled_behind_tls_proxy`
+  通过；Caddy 入口实测 `Set-Cookie` 含 `secure`。
+
+**3. Service Worker 很容易把登录态写进缓存。**
+
+- 现象：如果对所有 GET 做 cache-first，已登录首页会被缓存，
+  退出或换账号后仍可能看到旧页面。
+- 原因：把“盒子”与“私人行程”当成同一类资源。
+- 修改：只缓存 `/static/` 下的公开静态资源；导航请求走网络，
+  断网时只回退到无数据的离线页；API 不进入缓存分支。
+- 证据：`test_manifest_and_service_worker_are_public` 校验 Worker 内容与
+  `Service-Worker-Allowed: /`；Caddy 入口实测离线页 200。
+
+### 真实验收记录
+
+```text
+生产栈（Caddy 内部 CA，本机 18443）：
+/health：status=ok, database=ok, checkpoint=ok, auth=ok, llm=ok
+HSTS：max-age=31536000; includeSubDomains
+/manifest.webmanifest：200，application/manifest+json
+/sw.js：200，Service-Worker-Allowed: /
+登录：200，Secure + HttpOnly + SameSite=Lax
+登录后首页：200；离线页：200；HTTP 入口：308 跳转 HTTPS
+浏览器：SW scope=/、activated、controller=/sw.js
+断网：静态资源 200；未缓存 API 失败；顶层导航回退离线页
+
+全量 pytest：219 项收集，218 通过，1 跳过
+compileall：通过
+```
+
+### 这一阶段学到什么
+
+**“配置能启动”不等于“配置能登录”。** 哈希在 Compose 里的 `$` 插值没有任何报错，
+只会让登录稳定失败；把密钥文件按“是否参与插值”拆开，比事后猜转义规则可靠。
+
+**TLS 终止位置改变的是信任边界，不只是端口。** 应用不再直接处理证书，
+但必须显式知道“浏览器到入口是 HTTPS”，否则 Secure、HSTS 这些属性会悄悄失效。
+
+**离线能力要先划清缓存边界。** PWA 不是“把所有东西都缓存”；公开静态资源可以，
+带登录态的 HTML 和行程 API 不行。先定义什么绝不缓存，再写 cache-first。
+
+**本机验收要模拟生产拓扑，而不是只换端口。** 用独立 Compose 项目、内部 CA、
+非 80/443 端口跑通，才能提前发现“代理后 Cookie 不 Secure”“SSE 被缓冲”这类问题。
+
+**测试方法也会骗人。** 一开始用 iframe 验证离线回退，页面始终不加载；
+实际是响应头 `frame-ancestors 'none'` 禁止被嵌入，而不是 Service Worker 失效。
+改成顶层导航后才复现真实用户路径。排查“功能坏了”之前，先确认测试场景是否被安全策略改变。

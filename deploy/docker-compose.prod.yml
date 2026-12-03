@@ -1,0 +1,96 @@
+name: travel-agent-prod
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?deploy/.env.prod 缺少 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: travel_agent
+      MYSQL_USER: travel
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?deploy/.env.prod 缺少 MYSQL_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysqladmin ping -h 127.0.0.1 -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        HTTP_PROXY: ${BUILD_HTTP_PROXY:-}
+        HTTPS_PROXY: ${BUILD_HTTPS_PROXY:-}
+        ALL_PROXY: ${BUILD_ALL_PROXY:-}
+        NO_PROXY: ${BUILD_NO_PROXY:-*}
+    restart: unless-stopped
+    env_file:
+      - path: .env.app
+        required: true
+    environment:
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8010
+      DATABASE_URL: mysql+pymysql://travel:${MYSQL_PASSWORD}@mysql:3306/travel_agent?charset=utf8mb4
+      CHECKPOINT_DB_PATH: /data/checkpoints.sqlite
+      HTTPS_ENABLED: "false"
+      SESSION_COOKIE_SECURE: "true"
+      MAX_CONCURRENT_RUNS: ${MAX_CONCURRENT_RUNS:-2}
+      SSE_HEARTBEAT_SECONDS: ${SSE_HEARTBEAT_SECONDS:-15}
+    expose:
+      - "8010"
+    volumes:
+      - app-data:/data
+    depends_on:
+      mysql:
+        condition: service_healthy
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health', timeout=2)"
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    command:
+      - uvicorn
+      - travel_agent.api.app:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8010"
+      - --proxy-headers
+      - --forwarded-allow-ips=*
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - ${HTTP_PORT:-80}:80
+      - ${HTTPS_PORT:-443}:443
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?deploy/.env.prod 缺少 SITE_ADDRESS}
+    volumes:
+      - ${CADDYFILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  mysql-data:
+  app-data:
+  caddy-data:
+  caddy-config:

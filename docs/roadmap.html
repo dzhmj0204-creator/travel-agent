@@ -390,6 +390,24 @@
           files: "docs/architecture.md、docs/evidence-map.md",
           accept: "每条声明有可点击的代码或测试证据",
           deps: "V1"
+        },
+        {
+          id: "S7", wave: "W6", slot: "Agent E · 服务", status: "done", name: "PWA 与离线壳",
+          goal: "同一套网页可安装到桌面/手机，断网时不把登录态与行程写入缓存。",
+          input: "现有 Swiper 网页与静态资源",
+          output: "manifest + service worker + 图标 + 离线页",
+          files: "web/manifest.webmanifest、web/sw.js、web/offline.html、web/assets/icons/",
+          accept: "清单与 Worker 公开可访问，静态资源可缓存，API 不入缓存",
+          deps: "S3"
+        },
+        {
+          id: "S8", wave: "W6", slot: "Agent E · 服务", status: "done", name: "生产反向代理",
+          goal: "用 Caddy 终止 TLS、转发 SSE，并让应用容器不再暴露宿主端口。",
+          input: "现有 Compose 应用与 MySQL",
+          output: "生产 Compose + Caddyfile + 凭据脚本",
+          files: "deploy/docker-compose.prod.yml、deploy/Caddyfile、scripts/setup_prod_env.ps1",
+          accept: "本机 HTTPS 验收通过，Secure Cookie、HSTS 与健康检查正常",
+          deps: "V2、S5"
         }
       ];
 
@@ -399,7 +417,8 @@
         { id: "W2", name: "生成与重规划", note: "3 个 Agent · 依赖 W1 产物" },
         { id: "W3", name: "服务与数据", note: "3 个 Agent · 接口冻结后可并行" },
         { id: "W4", name: "安全与云端", note: "登录、HTTPS、云端模型" },
-        { id: "W5", name: "收敛交付", note: "串行 · 集成、评估、容器与文档" }
+        { id: "W5", name: "收敛交付", note: "串行 · 集成、评估、容器与文档" },
+        { id: "W6", name: "上线准备", note: "PWA 与生产反向代理" }
       ];
 
       const SLOT_ORDER = ["集成 Agent", "Agent A · 工具", "Agent B · 规划", "Agent C · 上下文", "Agent D · 质量", "Agent E · 服务", "Agent F · 数据"];

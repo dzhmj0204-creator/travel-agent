@@ -53,3 +53,7 @@
 | Swiper 手账界面与每日修改 | `web/index.html`、`web/app.js`、`web/styles.css` | 手工浏览器验收截图 | 当前没有自动化浏览器 E2E，属于已知缺口 |
 | Docker Compose 启动应用与 MySQL | `deploy/docker-compose.yml`、`deploy/Dockerfile`、`deploy/schema.sql` | 手工验收，见 `docs/deployment.md` | 无自动化容器测试；健康检查、登录、重启持久化已实测 |
 | 自动生成并持久化容器密码 | `deploy/docker-entrypoint.sh` | 手工验收：重启后密码不变 | 密码在 `app-data:/data` |
+| PWA 清单、Service Worker 与离线页 | `web/manifest.webmanifest`、`web/sw.js`、`web/offline.html` | `tests/integration/test_pwa.py`、Headless Chrome CDP 实测 | 自动测试校验路由/MIME/图标/CSP；浏览器实测 scope、离线缓存与顶层导航回退 |
+| 静态资源缓存但 API 不入缓存 | `web/sw.js` | `tests/integration/test_pwa.py::test_manifest_and_service_worker_are_public` | `/static/` cache-first；导航 network-first；`/trips` 等不匹配缓存分支 |
+| TLS 终止后继承认 Secure Cookie | `src/travel_agent/config.py`、`src/travel_agent/api/app.py` | `tests/integration/test_pwa.py::test_secure_cookie_can_be_enabled_behind_tls_proxy` | `SESSION_COOKIE_SECURE=true` 独立于本机 HTTPS 开关 |
+| Caddy 反向代理与 SSE 无缓冲转发 | `deploy/docker-compose.prod.yml`、`deploy/Caddyfile` | 本机手工验收，见 `docs/deployment.md` | 未在真实域名/云主机签发证书；无容器自动化测试 |

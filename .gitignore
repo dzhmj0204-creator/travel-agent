@@ -1,6 +1,8 @@
 .venv/
 .env
 deploy/.env.docker
+deploy/.env.prod
+deploy/.env.app
 __pycache__/
 *.py[cod]
 .pytest_cache/

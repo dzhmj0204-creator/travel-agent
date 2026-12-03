@@ -13,9 +13,11 @@
 - 后台执行图任务，通过 SSE 推送节点进度；中断后可从 Checkpoint 恢复。
 - 业务数据落 MySQL，运行检查点落 SQLite，登录与 HTTPS 提供本地安全边界。
 - Docker Compose 可在本地干净环境启动应用与 MySQL。
+- 网页提供 PWA 清单、Service Worker 与离线页；生产 Compose 用 Caddy 终止 TLS，
+  应用与 MySQL 都不直接暴露宿主端口。
 
 非目标：公网多用户、注册与找回密码、真实支付、导航级路径规划、
-生产级高可用与监控。
+生产级高可用与监控。当前已有生产入口配置，但尚未在真实域名与云主机上线。
 
 ## 分层
 
@@ -71,9 +73,10 @@ persistence/                 SQLAlchemy 模型与仓储（MySQL）
 | --- | --- | --- |
 | 用户、行程、消息、运行、计划 | MySQL | 业务事实来源 |
 | LangGraph 检查点 | SQLite | 按 `run_id` 恢复中断执行 |
-| 登录密码哈希、会话密钥 | `.env` 或容器 `/data` | 不把明文密码写入数据库 |
+| 登录密码哈希、会话密钥 | `.env` / `.env.app` 或容器 `/data` | 不把明文密码写入数据库 |
 | 容器自动生成密码 | `app-data:/data` | 首次启动生成，重启保留 |
 | SSE 事件缓冲 | 进程内 | 500 条缓冲，进程退出即丢失 |
+| 公开静态资源缓存 | 浏览器 Service Worker | 只缓存 `/static/`，API 与登录页不入缓存 |
 
 ## 失败语义
 
@@ -86,11 +89,12 @@ persistence/                 SQLAlchemy 模型与仓储（MySQL）
 
 ## 安全边界
 
-- 单用户登录，密码使用 scrypt 哈希；会话 Cookie 签名，HTTPS 下加 `Secure`。
+- 单用户登录，密码使用 scrypt 哈希；会话 Cookie 签名，
+  `SESSION_COOKIE_SECURE=true` 时在 TLS 终止后仍加 `Secure`。
 - 登录失败限流；认证配置缺失时 fail closed，不静默放行。
 - 安全响应头包含 CSP、HSTS（HTTPS 时）、`X-Content-Type-Options` 等。
-- Docker 方案只绑定 `127.0.0.1:8010`，MySQL 不映射宿主端口；这是本地边界，
-  不是公网生产边界。
+- 本地 Compose 只绑定 `127.0.0.1:8010`；生产 Compose 由 Caddy 暴露 80/443，
+  app 与 MySQL 只在容器网络内可见。
 
 ## 关键取舍
 
@@ -100,7 +104,8 @@ persistence/                 SQLAlchemy 模型与仓储（MySQL）
   两者职责分开，避免把运行检查点混进业务表。
 - **脚本化评估而不是 LLM judge**：当前要验证编排与业务规则，确定性场景更适合
   做回归门禁；真实模型语言质量另行抽样。
-- **Docker Compose 而不是云部署**：先保证本地可复现，再考虑公网代理、证书和多用户。
+- **先本地可复现，再加生产入口**：本地 Compose 保证干净环境可跑，
+  生产 Compose 只增加 Caddy、TLS 与端口边界，不复制一套业务实现。
 
 ## 验证入口
 
@@ -109,6 +114,7 @@ uv run pytest -q
 uv run python scripts\evaluate.py --label local
 docker compose -f deploy/docker-compose.yml up -d --build
 Invoke-RestMethod http://127.0.0.1:8010/health
+docker compose --env-file deploy/.env.prod -f deploy/docker-compose.prod.yml config
 ```
 
 详细说明：

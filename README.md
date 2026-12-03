@@ -16,6 +16,10 @@ W5 开始收敛交付：
 >
 > README 技术声明 → 架构说明 → 代码/测试证据逐条对照
 
+W6 补齐上线入口：
+
+> PWA 安装与离线页 → Caddy 自动 HTTPS → 应用不暴露宿主端口
+
 ## 当前能力
 
 - `LangGraph` 管理需求解析、工具查询、行程生成、校验重试、意图路由、影响范围与局部重规划。
@@ -33,6 +37,11 @@ W5 开始收敛交付：
   默认离线执行，产出 Markdown/JSON 报告。
 - Docker Compose：应用与 MySQL 一条命令启动，应用仅绑定 `127.0.0.1:8010`，
   MySQL 不暴露宿主端口，Checkpoint 与登录凭据保存在持久卷。
+- PWA：应用清单、Service Worker、192/512/maskable 图标；静态资源 cache-first，
+  导航 network-first，断网回退到离线页，行程 API 不进入缓存。
+- 生产入口：Caddy 反向代理负责自动证书与 SSE 无缓冲转发，应用容器不映射宿主端口；
+  会话 Cookie 可通过 `SESSION_COOKIE_SECURE` 在 TLS 终止后保持 `Secure`。
+- 湖蓝绿视觉：湖景照片主视觉、深湖预算卡、雾白玻璃卡片，桌面与手机均已调整。
 
 ## 架构
 
@@ -63,6 +72,10 @@ MySQL（SQLAlchemy 2 + Alembic）
 - 前端：`web/`，Swiper 本地 vendored 在 `web/vendor/swiper/`
 - 评估场景：`src/travel_agent/evaluation/`，测试入口：`tests/e2e/`
 - 容器部署：`deploy/docker-compose.yml`、`deploy/Dockerfile`、`deploy/schema.sql`
+- 生产入口：`deploy/docker-compose.prod.yml`、`deploy/Caddyfile`、
+  `deploy/Caddyfile.local`、`scripts/setup_prod_env.ps1`
+- PWA：`web/manifest.webmanifest`、`web/sw.js`、`web/offline.html`、
+  `web/assets/icons/`
 - MySQL 便携版：`D:\Codex\mysql`
 - Checkpoint：`D:\Codex\travel-agent\checkpoints.sqlite`
 - 验收截图：`D:\Codex\travel-agent\screenshots`
@@ -171,6 +184,22 @@ docker compose -f deploy/docker-compose.yml exec app cat /data/docker-password.t
 停止用 `docker compose -f deploy/docker-compose.yml down`（保留数据卷）；
 `down -v` 会清空 MySQL 与 Checkpoint。完整说明见 `docs/deployment.md`。
 
+### 生产入口（Caddy + 自动 HTTPS）
+
+准备好域名与服务器后，生成配置并启动：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_prod_env.ps1 `
+  -SiteAddress travel.example.com
+docker compose --env-file deploy/.env.prod `
+  -f deploy/docker-compose.prod.yml up -d --build
+```
+
+应用只在 Compose 内网暴露 `8010`，Caddy 监听 `80/443` 并自动申请证书。
+`deploy/.env.prod` 保存 compose 变量，`deploy/.env.app` 保存密码哈希与会话密钥；
+两者都已 gitignore。本机可用 `deploy/Caddyfile.local` 和备用端口验收，
+详见 `docs/deployment.md`。
+
 ## 运行服务
 
 ```powershell
@@ -248,7 +277,8 @@ uv run pytest -q
 uv run python -m compileall -q src tests scripts
 ```
 
-默认 215 项 pytest 测试；其中评估模块含 26 个场景、437 条断言。MySQL 契约测试需要显式开关：
+默认 219 项 pytest 测试（218 通过、1 跳过）；其中评估模块含 26 个场景、437 条断言。
+MySQL 契约测试需要显式开关：
 
 ```powershell
 $line = Get-Content .env | Where-Object { $_ -like "DATABASE_URL=*" } | Select-Object -First 1
@@ -277,15 +307,16 @@ uv run python scripts\evaluate.py --label w5-v1
 ## 已知边界
 
 - 当前是本地单用户模式：只有一个账号，不做注册、找回密码或多用户权限；忘记密码用 `scripts/setup_auth.ps1` 重置。
-- HTTPS 使用本机自签证书，仅适合 `127.0.0.1`；公网部署需要 CA 证书、域名与反向代理。
+- 本机 HTTPS 仍使用自签证书；公网入口使用 Caddy 自动证书，但目前只在本机用内部 CA
+  验收，尚未在真实云主机和域名上跑过。
 - 云端模型需要自行提供 API Key；未配置时 `/health` 显示 `degraded`，行程运行会给出明确错误，不会静默回退。
 - 便携 MySQL 固定端口 `3307`，避免和本机其他项目的 `3306` 冲突。
 - Checkpoint 使用官方 SQLite saver，MySQL 只承担业务数据。
 - 高德 Key 可选；无 Key 时使用内置景点快照，结果中的 `source` 会注明来源。
 - 模型输出未匹配景点证据时，计划会降级为 `degraded` 并在预算页显示警告，不会伪造证据。
 - 路线仍是距离估算，不是导航级路径规划。
-- Docker Compose 面向本地单机演示：应用仅绑定 `127.0.0.1:8010`，容器内为 HTTP；
-  公网部署仍需反向代理、域名与 CA 证书。
+- 本地 Docker Compose 面向单机演示；生产 Compose 已提供反向代理与 TLS 终止，
+  但仍需域名、服务器和 DNS 配置才能形成公网地址。
 - 本轮不包含 PyInstaller、RAG/X4、真实支付与公网多用户部署。
 - 评估覆盖编排与业务规则，不代表真实模型的语言理解质量；真实模型仍需人工抽样。
 
@@ -296,4 +327,5 @@ uv run python scripts\evaluate.py --label w5-v1
 - 架构说明：`docs/architecture.md`
 - 技术声明证据：`docs/evidence-map.md`
 - 容器部署：`docs/deployment.md`
+- 视觉规范：`docs/design-system.md`
 - 模块路线：`docs/roadmap.html`

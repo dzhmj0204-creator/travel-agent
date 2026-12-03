@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     session_secret: str = ""
     session_cookie_name: str = "travel_session"
     session_max_age_seconds: int = Field(default=604800, ge=300, le=2592000)
+    session_cookie_secure: bool | None = None
     login_max_failures: int = Field(default=5, ge=1, le=50)
     login_window_seconds: float = Field(default=600.0, gt=0)
     login_lock_seconds: float = Field(default=300.0, gt=0)
@@ -84,6 +85,12 @@ class Settings(BaseSettings):
         if not self.session_secret.strip():
             return "error: SESSION_SECRET 未设置"
         return "ok"
+
+    @property
+    def cookie_secure(self) -> bool:
+        if self.session_cookie_secure is None:
+            return self.https_enabled
+        return self.session_cookie_secure
 
     @property
     def llm_provider_name(self) -> str:
